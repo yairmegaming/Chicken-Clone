@@ -4,6 +4,9 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class GameManagerBehaviour : MonoBehaviour
 {
+    private const float SaveIntervalSeconds = 15f;
+    private float saveCountdown = SaveIntervalSeconds;
+
     [Header("Spirit Academy Sprites (Optional)")]
     [Tooltip("Sprite shown for spirits. Leave empty to use the built-in placeholder.")]
     public Sprite spirit_sprite;
@@ -25,6 +28,14 @@ public class GameManagerBehaviour : MonoBehaviour
     private void Awake()
     {
         game_manager = new GameManager();
+        decimal offlineSeconds;
+        decimal offlineEarnings;
+        string loadError;
+        bool loaded = AcademySaveSystem.TryLoad(
+            game_manager,
+            out offlineSeconds,
+            out offlineEarnings,
+            out loadError);
 
         ui_controller = GetComponent<GameUIController>();
         if (ui_controller == null)
@@ -38,6 +49,17 @@ public class GameManagerBehaviour : MonoBehaviour
             essence_tier_sprites,
             spirit_hall_sprite,
             courier_sprite);
+
+        if (!string.IsNullOrEmpty(loadError))
+        {
+            ui_controller.ShowStatusMessage("Save could not be loaded. A new academy was started.");
+        }
+        else if (loaded && offlineSeconds > 0m)
+        {
+            ui_controller.ShowStatusMessage(
+                "Welcome back. Your academy earned " + offlineEarnings.ToString("0.##")
+                    + " while you were away.");
+        }
     }
 
     /// <summary>Advances simulation time and awards passive essence income.</summary>
@@ -46,5 +68,27 @@ public class GameManagerBehaviour : MonoBehaviour
         decimal elapsedSeconds = (decimal)Time.deltaTime;
         game_manager.AdvanceTime(elapsedSeconds);
         game_manager.ProcessEssenceSales(game_manager.spirit_count, elapsedSeconds / 60m);
+        saveCountdown -= Time.unscaledDeltaTime;
+        if (saveCountdown <= 0f)
+        {
+            AcademySaveSystem.Save(game_manager);
+            saveCountdown = SaveIntervalSeconds;
+        }
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused && game_manager != null)
+        {
+            AcademySaveSystem.Save(game_manager);
+        }
+    }
+
+    private void OnApplicationQuit()
+    {
+        if (game_manager != null)
+        {
+            AcademySaveSystem.Save(game_manager);
+        }
     }
 }

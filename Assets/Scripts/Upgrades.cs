@@ -28,7 +28,8 @@ public enum UpgradePurchaseResult
     TierLocked,
     UpgradeUnavailable,
     MaxLevelReached,
-    InsufficientFunds
+    InsufficientFunds,
+    InsufficientSpirits
 }
 
 /// <summary>
@@ -188,6 +189,18 @@ public class TierUpgrade
         return UpgradePurchaseResult.Purchased;
     }
 
+    internal void RestoreProgress(int restoredPercentageLevel, int restoredMultiplierLevel)
+    {
+        if (restoredPercentageLevel < 0 || restoredPercentageLevel > MaximumPercentageLevel
+            || restoredMultiplierLevel < 0 || restoredMultiplierLevel > maximum_multiplier_level)
+        {
+            throw new ArgumentOutOfRangeException("upgrade level");
+        }
+
+        percentageLevel = restoredPercentageLevel;
+        multiplierLevel = restoredMultiplierLevel;
+    }
+
     private decimal NextXMultiplier()
     {
         if (is_multiplier_max_level)
@@ -245,6 +258,16 @@ public class CourierLicenseUpgrade
         currentLevel++;
         return UpgradePurchaseResult.Purchased;
     }
+
+    internal void RestoreLevel(int restoredLevel)
+    {
+        if (restoredLevel < 0 || restoredLevel > maximum_level)
+        {
+            throw new ArgumentOutOfRangeException("restoredLevel");
+        }
+
+        currentLevel = restoredLevel;
+    }
 }
 
 /// <summary>One-time upgrade that increases essence value while spirits are in transit.</summary>
@@ -278,6 +301,11 @@ public class TransitResonanceUpgrade
 
         is_purchased = true;
         return UpgradePurchaseResult.Purchased;
+    }
+
+    internal void RestorePurchased(bool purchased)
+    {
+        is_purchased = purchased;
     }
 }
 
@@ -313,6 +341,11 @@ public class SummoningCapacityUpgrade
         is_purchased = true;
         return UpgradePurchaseResult.Purchased;
     }
+
+    internal void RestorePurchased(bool purchased)
+    {
+        is_purchased = purchased;
+    }
 }
 
 /// <summary>One-time percentage increase to summon-pool recovery per minute.</summary>
@@ -346,6 +379,11 @@ public class SummoningRecoveryUpgrade
 
         is_purchased = true;
         return UpgradePurchaseResult.Purchased;
+    }
+
+    internal void RestorePurchased(bool purchased)
+    {
+        is_purchased = purchased;
     }
 }
 
@@ -382,6 +420,16 @@ public class Tier11CourierLevelUnlock
 
         unlockedLevels++;
         return UpgradePurchaseResult.Purchased;
+    }
+
+    internal void RestoreLevel(int restoredLevel)
+    {
+        if (restoredLevel < 0 || restoredLevel > MaximumCapacityLevels - BaseCapacityLevels)
+        {
+            throw new ArgumentOutOfRangeException("restoredLevel");
+        }
+
+        unlockedLevels = restoredLevel;
     }
 }
 
@@ -519,6 +567,182 @@ public class Upgrades
     public IList<TierUpgrade> GetUpgradesForCurrentTier()
     {
         return GetUpgradesForTier(currentTier);
+    }
+
+    public List<TierUpgradeSaveData> CaptureTierProgress()
+    {
+        List<TierUpgradeSaveData> savedUpgrades = new List<TierUpgradeSaveData>();
+        for (int tier = 1; tier <= MaximumTier; tier++)
+        {
+            foreach (TierUpgrade upgrade in tierUpgrades[tier])
+            {
+                savedUpgrades.Add(new TierUpgradeSaveData
+                {
+                    tier = tier,
+                    upgrade_type = (int)upgrade.type,
+                    percentage_level = upgrade.percentage_level,
+                    multiplier_level = upgrade.multiplier_level
+                });
+            }
+        }
+
+        return savedUpgrades;
+    }
+
+    public List<SpecialUpgradeSaveData> CaptureSpecialProgress()
+    {
+        List<SpecialUpgradeSaveData> savedUpgrades = new List<SpecialUpgradeSaveData>();
+        for (int tier = 1; tier <= MaximumTier; tier++)
+        {
+            CourierLicenseUpgrade license = GetCourierLicenseUpgrade(tier);
+            if (license != null)
+            {
+                savedUpgrades.Add(new SpecialUpgradeSaveData
+                {
+                    category = 0,
+                    tier = tier,
+                    level = license.level
+                });
+            }
+
+            TransitResonanceUpgrade resonance = GetTransitResonanceUpgrade(tier);
+            if (resonance != null)
+            {
+                savedUpgrades.Add(new SpecialUpgradeSaveData
+                {
+                    category = 1,
+                    tier = tier,
+                    purchased = resonance.is_purchased ? 1 : 0
+                });
+            }
+
+            SummoningCapacityUpgrade capacity = GetSummoningCapacityUpgrade(tier);
+            if (capacity != null)
+            {
+                savedUpgrades.Add(new SpecialUpgradeSaveData
+                {
+                    category = 2,
+                    tier = tier,
+                    purchased = capacity.is_purchased ? 1 : 0
+                });
+            }
+
+            SummoningRecoveryUpgrade recovery = GetSummoningRecoveryUpgrade(tier);
+            if (recovery != null)
+            {
+                savedUpgrades.Add(new SpecialUpgradeSaveData
+                {
+                    category = 3,
+                    tier = tier,
+                    purchased = recovery.is_purchased ? 1 : 0
+                });
+            }
+        }
+
+        savedUpgrades.Add(new SpecialUpgradeSaveData
+        {
+            category = 4,
+            tier = 11,
+            level = tier11_courier_level_unlock.level
+        });
+        return savedUpgrades;
+    }
+
+    public void RestoreProgress(
+        IList<TierUpgradeSaveData> savedTierUpgrades,
+        IList<SpecialUpgradeSaveData> savedSpecialUpgrades)
+    {
+        HashSet<int> restoredTierUpgradeKeys = new HashSet<int>();
+        if (savedTierUpgrades != null)
+        {
+            foreach (TierUpgradeSaveData saved in savedTierUpgrades)
+            {
+                if (saved == null)
+                {
+                    throw new ArgumentException("Save data contains an empty tier upgrade.");
+                }
+
+                UpgradeType type = (UpgradeType)saved.upgrade_type;
+                TierUpgrade upgrade = GetUpgradeForTier(saved.tier, type);
+                int upgradeKey = saved.tier * 16 + saved.upgrade_type;
+                if (upgrade == null || !restoredTierUpgradeKeys.Add(upgradeKey))
+                {
+                    throw new ArgumentException("Save data contains a duplicate or unavailable upgrade.");
+                }
+
+                upgrade.RestoreProgress(saved.percentage_level, saved.multiplier_level);
+            }
+        }
+
+        HashSet<int> restoredSpecialUpgradeKeys = new HashSet<int>();
+        if (savedSpecialUpgrades != null)
+        {
+            foreach (SpecialUpgradeSaveData saved in savedSpecialUpgrades)
+            {
+                if (saved == null)
+                {
+                    throw new ArgumentException("Save data contains an empty special upgrade.");
+                }
+
+                int specialUpgradeKey = saved.category * 16 + saved.tier;
+                if (!restoredSpecialUpgradeKeys.Add(specialUpgradeKey))
+                {
+                    throw new ArgumentException("Save data contains a duplicate special upgrade.");
+                }
+
+                switch (saved.category)
+                {
+                    case 0:
+                        if (GetCourierLicenseUpgrade(saved.tier) == null)
+                        {
+                            throw new ArgumentException("Save data references an unavailable courier license.");
+                        }
+
+                        GetCourierLicenseUpgrade(saved.tier).RestoreLevel(saved.level);
+                        break;
+                    case 1:
+                        if (GetTransitResonanceUpgrade(saved.tier) == null
+                            || saved.purchased < 0 || saved.purchased > 1)
+                        {
+                            throw new ArgumentException("Save data references unavailable Transit Resonance.");
+                        }
+
+                        GetTransitResonanceUpgrade(saved.tier).RestorePurchased(saved.purchased != 0);
+                        break;
+                    case 2:
+                        if (GetSummoningCapacityUpgrade(saved.tier) == null
+                            || saved.purchased < 0 || saved.purchased > 1)
+                        {
+                            throw new ArgumentException("Save data references unavailable summoning capacity.");
+                        }
+
+                        GetSummoningCapacityUpgrade(saved.tier).RestorePurchased(saved.purchased != 0);
+                        break;
+                    case 3:
+                        if (GetSummoningRecoveryUpgrade(saved.tier) == null
+                            || saved.purchased < 0 || saved.purchased > 1)
+                        {
+                            throw new ArgumentException("Save data references unavailable summoning recovery.");
+                        }
+
+                        GetSummoningRecoveryUpgrade(saved.tier).RestorePurchased(saved.purchased != 0);
+                        break;
+                    case 4:
+                        if (saved.tier != 11 || saved.purchased != 0)
+                        {
+                            throw new ArgumentException("Save data contains an invalid courier level unlock.");
+                        }
+
+                        tier11_courier_level_unlock.RestoreLevel(saved.level);
+                        break;
+                    default:
+                        throw new ArgumentException("Save data contains an unknown special upgrade.");
+                }
+            }
+        }
+
+        currentTier = 1;
+        UpdateUnlockedTiers();
     }
 
     public TierUpgrade GetUpgradeForTier(int tier, UpgradeType type)
@@ -862,20 +1086,14 @@ public class Upgrades
 
     private bool HasEnoughUpgradesToUnlockTier(int tier)
     {
-        int totalUpgradeCount = 0;
-        int purchasedUpgradeCount = 0;
-
         for (int previousTier = 1; previousTier < tier; previousTier++)
         {
+            int totalUpgradeCount = 0;
+            int purchasedUpgradeCount = 0;
             foreach (TierUpgrade upgrade in tierUpgrades[previousTier])
             {
-                totalUpgradeCount += 2;
-                if (upgrade.percentage_level > 0)
-                {
-                    purchasedUpgradeCount++;
-                }
-
-                if (upgrade.multiplier_level > 0)
+                totalUpgradeCount++;
+                if (upgrade.percentage_level > 0 || upgrade.multiplier_level > 0)
                 {
                     purchasedUpgradeCount++;
                 }
@@ -929,11 +1147,14 @@ public class Upgrades
                     purchasedUpgradeCount++;
                 }
             }
+
+            int requiredUpgradeCount = (totalUpgradeCount * 3 + 3) / 4;
+            if (purchasedUpgradeCount < requiredUpgradeCount)
+            {
+                return false;
+            }
         }
 
-        // Count each percentage track, multiplier track, and one-time offer separately.
-        // Round up so the next tier requires at least 75% of prior-tier purchase options.
-        int requiredUpgradeCount = (totalUpgradeCount * 3 + 3) / 4;
-        return purchasedUpgradeCount >= requiredUpgradeCount;
+        return true;
     }
 }

@@ -26,6 +26,9 @@ public class GameUIController : MonoBehaviour
     private readonly List<Action> upgradeRefreshActions = new List<Action>();
     private readonly List<Action> spiritHallRefreshActions = new List<Action>();
     private readonly List<Action> courierRefreshActions = new List<Action>();
+    private readonly List<Action> researchRefreshActions = new List<Action>();
+    private readonly List<Action> trialRefreshActions = new List<Action>();
+    private readonly List<Action> expeditionRefreshActions = new List<Action>();
 
     // Scene references and generated UI are populated by Initialize.
     private GameManagerBehaviour gameManagerBehaviour;
@@ -45,6 +48,9 @@ public class GameUIController : MonoBehaviour
     private Transform spiritHallContent;
     private Transform courierContent;
     private Transform essenceContent;
+    private Transform researchContent;
+    private Transform trialContent;
+    private Transform expeditionContent;
     private Transform settingsContent;
     private readonly Dictionary<string, GameObject> pages = new Dictionary<string, GameObject>();
 
@@ -69,16 +75,20 @@ public class GameUIController : MonoBehaviour
     private Button essenceUpgradeButton;
     private Button ascensionButton;
     private Text ascensionRewardText;
+    private Text trialSummaryText;
+    private Text expeditionSummaryText;
     private Text lifetimeStatsText;
     private GameObject lifetimeStatsOverlay;
     private Slider audioVolumeSlider;
     private Button muteButton;
 
     private bool audioMuted;
+    private float savedAudioVolume = 1f;
     private int displayedUpgradeTier = -1;
     private int displayedSpiritHallCount = -1;
     private int displayedCourierCount = -1;
     private int displayedEssenceTier = -1;
+    private int selectedUpgradeTier = -1;
 
     private GameManager Game
     {
@@ -99,6 +109,9 @@ public class GameUIController : MonoBehaviour
         }
 
         gameManagerBehaviour = managerBehaviour;
+        savedAudioVolume = PlayerPrefs.GetFloat("SpiritAcademy.AudioVolume", 1f);
+        audioMuted = PlayerPrefs.GetInt("SpiritAcademy.AudioMuted", 0) != 0;
+        AudioListener.volume = audioMuted ? 0f : savedAudioVolume;
         spiritSprite = spirit;
         essenceTierSprites = essenceSprites;
         spiritHallSprite = spiritHall;
@@ -117,6 +130,104 @@ public class GameUIController : MonoBehaviour
         RebuildDataPages();
         ShowPage("Academy");
         RefreshAll();
+    }
+
+    public void ShowStatusMessage(string message)
+    {
+        if (statusText != null)
+        {
+            statusText.text = message;
+        }
+    }
+
+    private static string GetResearchTitle(AcademyResearchType type)
+    {
+        switch (type)
+        {
+            case AcademyResearchType.SpiritAttunement:
+                return "Spirit Attunement";
+            case AcademyResearchType.EssenceAlchemy:
+                return "Essence Alchemy";
+            case AcademyResearchType.CourierRouting:
+                return "Courier Routing";
+            default:
+                return type.ToString();
+        }
+    }
+
+    private static string GetResearchDescription(AcademyResearchType type)
+    {
+        switch (type)
+        {
+            case AcademyResearchType.SpiritAttunement:
+                return "+5% Spirit Essence generation per level";
+            case AcademyResearchType.EssenceAlchemy:
+                return "+5% permanent Spirit Essence value per level";
+            case AcademyResearchType.CourierRouting:
+                return "+5% courier trips per minute per level";
+            default:
+                return string.Empty;
+        }
+    }
+
+    private static string GetTrialTitle(AcademyTrialType type)
+    {
+        switch (type)
+        {
+            case AcademyTrialType.Earnings:
+                return "Earnings Trial";
+            case AcademyTrialType.EssenceDelivery:
+                return "Delivery Trial";
+            case AcademyTrialType.Summoning:
+                return "Summoning Trial";
+            default:
+                return type.ToString();
+        }
+    }
+
+    private static string GetTrialDescription(AcademyTrialType type)
+    {
+        switch (type)
+        {
+            case AcademyTrialType.Earnings:
+                return "Earn the target amount before the timer expires.";
+            case AcademyTrialType.EssenceDelivery:
+                return "Deliver the target amount of Spirit Essence.";
+            case AcademyTrialType.Summoning:
+                return "Summon the target number of spirits.";
+            default:
+                return string.Empty;
+        }
+    }
+
+    private static string GetRelicTitle(AcademyRelicType type)
+    {
+        switch (type)
+        {
+            case AcademyRelicType.EssenceLens:
+                return "Essence Lens";
+            case AcademyRelicType.CourierWayfinder:
+                return "Courier Wayfinder";
+            case AcademyRelicType.SummoningBell:
+                return "Summoning Bell";
+            default:
+                return type.ToString();
+        }
+    }
+
+    private static string GetRelicDescription(AcademyRelicType type)
+    {
+        switch (type)
+        {
+            case AcademyRelicType.EssenceLens:
+                return "Permanent +10% Spirit Essence value.";
+            case AcademyRelicType.CourierWayfinder:
+                return "Permanent +10% courier trips per minute.";
+            case AcademyRelicType.SummoningBell:
+                return "Permanent +10% summoning energy recovery.";
+            default:
+                return string.Empty;
+        }
     }
 
     // --- Frame refresh and dynamic page construction ---
@@ -177,6 +288,9 @@ public class GameUIController : MonoBehaviour
         BuildSpiritHallPage();
         BuildCourierPage();
         BuildEssencePage();
+        BuildResearchPage();
+        BuildTrialPage();
+        BuildExpeditionPage();
         BuildSettingsPage();
         BuildLifetimeStatsOverlay(canvasRoot);
     }
@@ -274,7 +388,11 @@ public class GameUIController : MonoBehaviour
             Vector2.zero,
             Vector2.zero);
 
-        string[] labels = { "Academy", "Upgrades", "Spirit Halls", "Couriers", "Essence / Ascension", "Settings" };
+        string[] labels =
+        {
+            "Academy", "Upgrades", "Spirit Halls", "Couriers",
+            "Essence / Ascension", "Research", "Trials", "Expeditions", "Settings"
+        };
         for (int index = 0; index < labels.Length; index++)
         {
             string pageName = labels[index];
@@ -326,7 +444,7 @@ public class GameUIController : MonoBehaviour
             20,
             TextColor,
             TextAnchor.MiddleLeft,
-            152f);
+            220f);
 
         Button summonButton = CreateButton(
             academyContent,
@@ -535,21 +653,63 @@ public class GameUIController : MonoBehaviour
         upgradeRefreshActions.Clear();
 
         int tier = Game.upgrades.upgrade_tier;
+        if (selectedUpgradeTier < 1 || selectedUpgradeTier > tier)
+        {
+            selectedUpgradeTier = tier;
+        }
+
+        Transform tierSelector = CreateHorizontalRow(upgradeContent, "Upgrade Tier Selector", 48f);
+        Button previousTierButton = CreateButton(
+            tierSelector,
+            "Previous Upgrade Tier",
+            "Previous Tier",
+            delegate
+            {
+                selectedUpgradeTier--;
+                BuildUpgradePage();
+            },
+            SecondaryColor,
+            44f);
+        Text selectedTierText = CreateTextElement(
+            tierSelector,
+            "Selected Upgrade Tier",
+            string.Empty,
+            18,
+            TextColor,
+            TextAnchor.MiddleCenter,
+            40f);
+        Button nextTierButton = CreateButton(
+            tierSelector,
+            "Next Upgrade Tier",
+            "Next Tier",
+            delegate
+            {
+                selectedUpgradeTier++;
+                BuildUpgradePage();
+            },
+            SecondaryColor,
+            44f);
+        SetButtonText(previousTierButton, "Previous Tier");
+        SetButtonText(nextTierButton, "Next Tier");
+        previousTierButton.interactable = selectedUpgradeTier > 1;
+        nextTierButton.interactable = selectedUpgradeTier < tier;
+        selectedTierText.text = "Upgrade Tier " + selectedUpgradeTier + " / " + tier + " unlocked";
+
         CreateTextElement(
             upgradeContent,
             "Upgrade Tier Heading",
-            "Upgrade Tier " + tier,
+            "Upgrade offers",
             22,
             TextColor,
             TextAnchor.MiddleLeft,
             36f);
 
-        foreach (TierUpgrade upgrade in Game.GetUpgradesForCurrentTier())
+        foreach (TierUpgrade upgrade in Game.GetUpgradesForTier(selectedUpgradeTier))
         {
             AddTierUpgradeCard(upgrade);
         }
 
-        AddSpecialUpgradeCards(tier);
+        AddSpecialUpgradeCards(selectedUpgradeTier);
     }
 
     private void AddTierUpgradeCard(TierUpgrade upgrade)
@@ -874,9 +1034,11 @@ public class GameUIController : MonoBehaviour
         courierRefreshActions.Add(delegate
         {
             Courier current = Game.couriers[courierIndex];
+            decimal effectivePayload = current.capacity * Game.GetCourierCapacityMultiplier();
+            decimal effectiveTripsPerMinute = current.trips_per_minute * Game.GetCourierSpeedMultiplier();
             detail.text = "Tier " + current.courier_tier
-                + "  |  Capacity " + current.capacity
-                + "  |  Speed contribution " + FormatNumber(current.speed_contribution);
+                + "  |  Payload " + FormatNumber(effectivePayload) + " / trip"
+                + "  |  Trips " + FormatNumber(effectiveTripsPerMinute) + " / min";
 
             bool maxed = current.courier_tier >= Courier.MaximumTier;
             if (maxed)
@@ -968,6 +1130,244 @@ public class GameUIController : MonoBehaviour
             58f);
     }
 
+    private void BuildResearchPage()
+    {
+            researchContent = CreatePage("Research", "Permanent Academy Research");
+            Text researchSummary = CreateTextElement(
+                researchContent,
+                "Research Summary",
+                string.Empty,
+                17,
+                MutedTextColor,
+                TextAnchor.MiddleLeft,
+                44f);
+            foreach (AcademyResearchType type in Enum.GetValues(typeof(AcademyResearchType)))
+            {
+                AddResearchCard(type);
+            }
+
+            researchRefreshActions.Add(delegate
+            {
+                researchSummary.text = "Awakening Sigils: "
+                    + FormatNumber(Game.awakening_sigil_count)
+                    + "  |  Research persists through essence upgrades and ascension.";
+            });
+    }
+
+    private void AddResearchCard(AcademyResearchType type)
+    {
+            string title = GetResearchTitle(type);
+            GameObject card = CreateCard(researchContent, title);
+            Text detail = CreateTextElement(
+                card.transform,
+                title + " Details",
+                string.Empty,
+                16,
+                MutedTextColor,
+                TextAnchor.MiddleLeft,
+                34f);
+            Button purchaseButton = CreateButton(
+                card.transform,
+                title + " Purchase",
+                string.Empty,
+                delegate
+                {
+                    UpgradePurchaseResult result = Game.PurchaseResearch(type);
+                    if (result == UpgradePurchaseResult.InsufficientFunds)
+                    {
+                        statusText.text = "Not enough Awakening Sigils";
+                    }
+                    else
+                    {
+                        ShowPurchaseResult(result);
+                    }
+                },
+                AccentColor,
+                48f);
+
+            researchRefreshActions.Add(delegate
+            {
+                int level = Game.permanent_research.GetLevel(type);
+                long cost = Game.permanent_research.GetNextLevelCost(type);
+                detail.text = GetResearchDescription(type)
+                    + "  |  Level " + level + " / " + AcademyResearch.MaximumLevel;
+                SetButtonText(
+                    purchaseButton,
+                    level >= AcademyResearch.MaximumLevel
+                        ? "Maximum level"
+                        : "Research  " + cost + " Awakening Sigils");
+                purchaseButton.interactable = level < AcademyResearch.MaximumLevel
+                    && Game.awakening_sigil_count >= cost;
+            });
+    }
+
+    private void BuildTrialPage()
+    {
+            trialContent = CreatePage("Trials", "Academy Trials & Milestones");
+            trialSummaryText = CreateTextElement(
+                trialContent,
+                "Trial Status",
+                string.Empty,
+                18,
+                AccentColor,
+                TextAnchor.MiddleLeft,
+                52f);
+
+            foreach (AcademyTrialType type in Enum.GetValues(typeof(AcademyTrialType)))
+            {
+                AddTrialCard(type);
+            }
+
+            Text milestoneText = CreateTextElement(
+                trialContent,
+                "Academy Milestones",
+                string.Empty,
+                17,
+                MutedTextColor,
+                TextAnchor.MiddleLeft,
+                70f);
+            trialRefreshActions.Add(delegate
+            {
+                milestoneText.text = "Milestones earned: " + Game.completed_milestones
+                    + " / " + Game.total_milestones
+                    + "  |  Academy Marks: " + Game.academy_marks
+                    + "\nMilestones: summon 10 / 100 spirits, deliver 1,000 essence, reach essence tier 5, ascend once.";
+                if (Game.trial_state == AcademyTrialState.Active)
+                {
+                    AcademyTrialType activeType = (AcademyTrialType)Game.active_trial_type;
+                    trialSummaryText.text = GetTrialTitle(activeType)
+                        + " in progress: " + FormatNumber(Game.trial_progress)
+                        + " / " + FormatNumber(Game.GetTrialTarget(activeType))
+                        + "  |  " + FormatDuration(Game.trial_seconds_remaining) + " remaining";
+                }
+                else if (Game.trial_state == AcademyTrialState.Completed)
+                {
+                    trialSummaryText.text = "Trial complete! You earned an Academy Mark.";
+                }
+                else if (Game.trial_state == AcademyTrialState.Failed)
+                {
+                    trialSummaryText.text = "Trial time expired. Start another when ready.";
+                }
+                else
+                {
+                    trialSummaryText.text = "Complete a timed solo trial to earn an Academy Mark.";
+                }
+            });
+    }
+
+    private void AddTrialCard(AcademyTrialType type)
+    {
+            string title = GetTrialTitle(type);
+            GameObject card = CreateCard(trialContent, title);
+            Text detail = CreateTextElement(
+                card.transform,
+                title + " Details",
+                string.Empty,
+                16,
+                MutedTextColor,
+                TextAnchor.MiddleLeft,
+                34f);
+            Button startButton = CreateButton(
+                card.transform,
+                title + " Start",
+                "Start Trial",
+                delegate { ShowPurchaseResult(Game.StartTrial(type)); },
+                SecondaryColor,
+                48f);
+
+            trialRefreshActions.Add(delegate
+            {
+                decimal target = Game.GetTrialTarget(type);
+                detail.text = GetTrialDescription(type) + "  |  Goal: " + FormatNumber(target)
+                    + "  |  Time limit: 10 minutes";
+                bool anotherTrialActive = Game.trial_state == AcademyTrialState.Active;
+                SetButtonText(
+                    startButton,
+                    anotherTrialActive && Game.active_trial_type == (int)type
+                        ? "Trial in progress"
+                        : "Start Trial");
+                startButton.interactable = !anotherTrialActive;
+            });
+    }
+
+    private void BuildExpeditionPage()
+    {
+            expeditionContent = CreatePage("Expeditions", "Spirit Expeditions & Relics");
+            expeditionSummaryText = CreateTextElement(
+                expeditionContent,
+                "Expedition Summary",
+                string.Empty,
+                18,
+                MutedTextColor,
+                TextAnchor.MiddleLeft,
+                70f);
+
+            Button dispatchButton = CreateButton(
+                expeditionContent,
+                "Dispatch Expedition",
+                "Dispatch 5 Spirits",
+                delegate { ShowPurchaseResult(Game.DispatchExpedition()); },
+                AccentColor,
+                54f);
+            expeditionRefreshActions.Add(delegate
+            {
+                if (Game.expedition_active)
+                {
+                    expeditionSummaryText.text = "Five spirits are exploring. "
+                        + FormatDuration(Game.expedition_seconds_remaining)
+                        + " remaining. Expedition rewards: " + Game.resonance_shards + " Resonance Shards.";
+                    SetButtonText(dispatchButton, "Expedition in progress");
+                    dispatchButton.interactable = false;
+                }
+                else
+                {
+                    expeditionSummaryText.text = "Send five housed spirits on a 10-minute expedition. "
+                        + "Unlocks at essence tier 3. Current spirits: " + Game.spirit_count
+                        + "  |  Resonance Shards: " + Game.resonance_shards;
+                    SetButtonText(dispatchButton, "Dispatch 5 Spirits");
+                    dispatchButton.interactable = Game.current_essence_tier >= 3 && Game.spirit_count >= 5;
+                }
+            });
+
+            foreach (AcademyRelicType type in Enum.GetValues(typeof(AcademyRelicType)))
+            {
+                AddRelicCard(type);
+            }
+    }
+
+    private void AddRelicCard(AcademyRelicType type)
+    {
+            string title = GetRelicTitle(type);
+            GameObject card = CreateCard(expeditionContent, title);
+            Text detail = CreateTextElement(
+                card.transform,
+                title + " Details",
+                string.Empty,
+                16,
+                MutedTextColor,
+                TextAnchor.MiddleLeft,
+                34f);
+            Button craftButton = CreateButton(
+                card.transform,
+                title + " Craft",
+                string.Empty,
+                delegate { ShowPurchaseResult(Game.CraftRelic(type)); },
+                SecondaryColor,
+                48f);
+
+            expeditionRefreshActions.Add(delegate
+            {
+                bool crafted = Game.IsRelicCrafted(type);
+                detail.text = GetRelicDescription(type)
+                    + "  |  Cost: " + Game.GetRelicMarkCost(type) + " Academy Marks, "
+                    + Game.GetRelicShardCost(type) + " Resonance Shards";
+                SetButtonText(craftButton, crafted ? "Crafted" : "Craft Relic");
+                craftButton.interactable = !crafted
+                    && Game.academy_marks >= Game.GetRelicMarkCost(type)
+                    && Game.resonance_shards >= Game.GetRelicShardCost(type);
+            });
+    }
+
     private void BuildSettingsPage()
     {
         settingsContent = CreatePage("Settings", "Settings");
@@ -983,7 +1383,7 @@ public class GameUIController : MonoBehaviour
             32f);
 
         audioVolumeSlider = CreateSlider(audioCard.transform);
-        audioVolumeSlider.value = AudioListener.volume;
+        audioVolumeSlider.value = savedAudioVolume;
         audioVolumeSlider.onValueChanged.AddListener(SetAudioVolume);
 
         muteButton = CreateButton(
@@ -1429,6 +1829,9 @@ public class GameUIController : MonoBehaviour
         RunRefreshActions(upgradeRefreshActions);
         RunRefreshActions(spiritHallRefreshActions);
         RunRefreshActions(courierRefreshActions);
+        RunRefreshActions(researchRefreshActions);
+        RunRefreshActions(trialRefreshActions);
+        RunRefreshActions(expeditionRefreshActions);
         RefreshLifetimeStats();
         if (muteButton != null)
         {
@@ -1458,11 +1861,14 @@ public class GameUIController : MonoBehaviour
         {
             academySummaryText.text =
                 Game.essenceTemplate.name + "  |  Essence value "
-                + FormatCurrency(Game.essenceTemplate.base_value)
+                + FormatCurrency(Game.GetEssenceSaleValue())
                 + "\nSpirits in Spirit Halls " + Game.spirit_count
                 + "  |  Transit " + Game.pending_spirit_count
                 + "\nSpirit Halls " + Game.spiritHalls.Count + " / 4"
                 + "  |  Couriers " + Game.couriers.Count + " / " + Game.GetMaximumCourierCount()
+                + "\nGeneration " + FormatNumber(Game.GetEssenceProductionPerMinute()) + " / min"
+                + "  |  Delivered " + FormatNumber(Game.GetEssenceDeliveredPerMinute()) + " / min"
+                + "\nEarnings " + FormatCurrency(Game.GetRevenuePerMinute()) + " / min"
                 + "\nSummoning energy " + FormatNumber(Game.available_summoning_energy)
                 + " / " + FormatNumber(Game.maximum_summoning_energy)
                 + "\nAcademy value " + FormatCurrency(Game.GetAcademyValue());
@@ -1486,6 +1892,7 @@ public class GameUIController : MonoBehaviour
         essenceProgressText.text =
             "Current Spirit Essence: " + Game.essenceTemplate.name
             + "\nBase sale value: " + FormatCurrency(Game.essenceTemplate.base_value)
+            + "\nTier effect: " + Game.essenceTemplate.unique_effect_description
             + "\nAcademy value: " + FormatCurrency(academyValue)
             + (maxEssenceTier
                 ? "\nAll " + Essence.MaximumTier + " essence tiers reached"
@@ -1536,6 +1943,8 @@ public class GameUIController : MonoBehaviour
             + "\nAscensions: " + FormatNumber(Game.lifetime_ascensions)
             + "\nAwakening Sigils: " + FormatNumber(Game.awakening_sigil_count)
             + "\nHighest essence tier: " + Game.maximum_essence_tier_reached
+            + "\nAcademy Marks: " + Game.academy_marks
+            + "\nResonance Shards: " + Game.resonance_shards
             + "\nTime played: " + FormatDuration(Game.lifetime_playtime_seconds);
     }
 
@@ -1586,6 +1995,9 @@ public class GameUIController : MonoBehaviour
             case UpgradePurchaseResult.InsufficientFunds:
                 statusText.text = "Not enough money";
                 break;
+            case UpgradePurchaseResult.InsufficientSpirits:
+                statusText.text = "You need more spirits in the Spirit Halls";
+                break;
             default:
                 statusText.text = "Purchase failed";
                 break;
@@ -1594,17 +2006,23 @@ public class GameUIController : MonoBehaviour
 
     private void SetAudioVolume(float volume)
     {
+        savedAudioVolume = volume;
+        PlayerPrefs.SetFloat("SpiritAcademy.AudioVolume", savedAudioVolume);
         if (!audioMuted)
         {
             AudioListener.volume = volume;
         }
+
+        PlayerPrefs.Save();
     }
 
     private void ToggleAudioMute()
     {
         audioMuted = !audioMuted;
+        PlayerPrefs.SetInt("SpiritAcademy.AudioMuted", audioMuted ? 1 : 0);
         AudioListener.volume = audioMuted ? 0f : audioVolumeSlider.value;
         SetButtonText(muteButton, audioMuted ? "Unmute Audio" : "Mute Audio");
+        PlayerPrefs.Save();
     }
 
     private void EnsureEventSystem()
@@ -1779,9 +2197,9 @@ public class GameUIController : MonoBehaviour
             case UpgradeType.EssenceValue:
                 return "Essence Value";
             case UpgradeType.EssenceGenerationRate:
-                return "Essence Laying Rate";
+                return "Spirit Essence Generation";
             case UpgradeType.EssenceValueAndGenerationRate:
-                return "Essence Value + Laying Rate";
+                return "Essence Value + Generation";
             case UpgradeType.CourierSpeed:
                 return "Courier Speed";
             case UpgradeType.CourierCapacity:

@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+
+public enum AcademyResearchType
+{
+    SpiritAttunement,
+    EssenceAlchemy,
+    CourierRouting
+}
+
+public enum AcademyTrialType
+{
+    Earnings,
+    EssenceDelivery,
+    Summoning
+}
+
+public enum AcademyTrialState
+{
+    NotStarted,
+    Active,
+    Completed,
+    Failed
+}
+
+public enum AcademyRelicType
+{
+    EssenceLens,
+    CourierWayfinder,
+    SummoningBell
+}
+
+/// <summary>Permanent research purchased with Awakening Sigils.</summary>
+public class AcademyResearch
+{
+    public const int MaximumLevel = 5;
+
+    public int spirit_attunement_level { get; private set; }
+    public int essence_alchemy_level { get; private set; }
+    public int courier_routing_level { get; private set; }
+
+    public decimal spirit_generation_multiplier
+    {
+        get { return 1m + spirit_attunement_level * 0.05m; }
+    }
+
+    public decimal essence_value_multiplier
+    {
+        get { return 1m + essence_alchemy_level * 0.05m; }
+    }
+
+    public decimal courier_trip_multiplier
+    {
+        get { return 1m + courier_routing_level * 0.05m; }
+    }
+
+    public int GetLevel(AcademyResearchType type)
+    {
+        switch (type)
+        {
+            case AcademyResearchType.SpiritAttunement:
+                return spirit_attunement_level;
+            case AcademyResearchType.EssenceAlchemy:
+                return essence_alchemy_level;
+            case AcademyResearchType.CourierRouting:
+                return courier_routing_level;
+            default:
+                throw new ArgumentOutOfRangeException("type");
+        }
+    }
+
+    public long GetNextLevelCost(AcademyResearchType type)
+    {
+        int level = GetLevel(type);
+        return level >= MaximumLevel ? 0L : level + 1L;
+    }
+
+    internal void Purchase(AcademyResearchType type)
+    {
+        switch (type)
+        {
+            case AcademyResearchType.SpiritAttunement:
+                spirit_attunement_level++;
+                break;
+            case AcademyResearchType.EssenceAlchemy:
+                essence_alchemy_level++;
+                break;
+            case AcademyResearchType.CourierRouting:
+                courier_routing_level++;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException("type");
+        }
+    }
+
+    internal void RestoreLevels(int spiritAttunement, int essenceAlchemy, int courierRouting)
+    {
+        if (spiritAttunement < 0 || spiritAttunement > MaximumLevel
+            || essenceAlchemy < 0 || essenceAlchemy > MaximumLevel
+            || courierRouting < 0 || courierRouting > MaximumLevel)
+        {
+            throw new ArgumentOutOfRangeException("research level");
+        }
+
+        spirit_attunement_level = spiritAttunement;
+        essence_alchemy_level = essenceAlchemy;
+        courier_routing_level = courierRouting;
+    }
+}
+
+[Serializable]
+public class AcademySaveData
+{
+    public const int CurrentVersion = 1;
+
+    public int version = CurrentVersion;
+    public long saved_at_utc_ticks;
+    public string money;
+    public string academy_spending;
+    public string gross_earnings_since_ascension;
+    public string lifetime_academy_spending;
+    public string lifetime_earnings;
+    public string lifetime_essence_delivered;
+    public string lifetime_playtime_seconds;
+    public string available_summoning_energy;
+    public string seconds_until_next_summon;
+    public string spirit_base_generation_rate;
+    public int essence_tier;
+    public int maximum_essence_tier_reached;
+    public int spirit_hall_purchase_count;
+    public long awakening_sigil_count;
+    public long lifetime_spirits_summoned;
+    public long lifetime_ascensions;
+    public int summoning_button_held;
+    public int spirit_generation_level;
+    public int essence_alchemy_level;
+    public int courier_routing_level;
+    public long academy_marks;
+    public long resonance_shards;
+    public int crafted_relics;
+    public int claimed_milestones;
+    public int active_trial_type = -1;
+    public int trial_state;
+    public string trial_progress;
+    public string trial_seconds_remaining;
+    public int expedition_active;
+    public int expedition_spirit_count;
+    public string expedition_seconds_remaining;
+    public List<int> spirit_hall_tiers = new List<int>();
+    public List<CourierSaveData> couriers = new List<CourierSaveData>();
+    public List<SpiritSaveData> spirits = new List<SpiritSaveData>();
+    public List<TierUpgradeSaveData> tier_upgrades = new List<TierUpgradeSaveData>();
+    public List<SpecialUpgradeSaveData> special_upgrades = new List<SpecialUpgradeSaveData>();
+}
+
+[Serializable]
+public class CourierSaveData
+{
+    public int tier;
+    public int tier11_capacity_level;
+}
+
+[Serializable]
+public class SpiritSaveData
+{
+    public int location;
+    public string remaining_transit_seconds;
+}
+
+[Serializable]
+public class TierUpgradeSaveData
+{
+    public int tier;
+    public int upgrade_type;
+    public int percentage_level;
+    public int multiplier_level;
+}
+
+[Serializable]
+public class SpecialUpgradeSaveData
+{
+    public int category;
+    public int tier;
+    public int level;
+    public int purchased;
+}

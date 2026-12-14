@@ -21,6 +21,14 @@ public class Essence
     /// <summary>Base value before essence-value upgrades, Awakening Sigils, and transit bonuses.</summary>
     public decimal base_value { get; set; }
 
+    public string unique_effect_description { get; private set; }
+    public decimal spirit_generation_multiplier { get; private set; }
+    public decimal courier_trip_multiplier { get; private set; }
+    public decimal essence_value_multiplier { get; private set; }
+    public decimal spirit_hall_capacity_multiplier { get; private set; }
+    public decimal summoning_recovery_multiplier { get; private set; }
+    public decimal academy_production_multiplier { get; private set; }
+
     public Essence()
         : this(1)
     {
@@ -36,6 +44,46 @@ public class Essence
         essence_tier = tier;
         name = "Spirit Essence Tier " + tier;
         base_value = GetBaseValue(tier);
+        SetTierEffect(tier);
+    }
+
+    private void SetTierEffect(int tier)
+    {
+        spirit_generation_multiplier = 1m;
+        courier_trip_multiplier = 1m;
+        essence_value_multiplier = 1m;
+        spirit_hall_capacity_multiplier = 1m;
+        summoning_recovery_multiplier = 1m;
+        academy_production_multiplier = 1m;
+        unique_effect_description = "No unique academy effect";
+
+        switch (tier)
+        {
+            case 3:
+                spirit_generation_multiplier = 1.10m;
+                unique_effect_description = "+10% spirit essence generation";
+                break;
+            case 6:
+                courier_trip_multiplier = 1.10m;
+                unique_effect_description = "+10% courier trips per minute";
+                break;
+            case 9:
+                essence_value_multiplier = 1.10m;
+                unique_effect_description = "+10% permanent essence value";
+                break;
+            case 12:
+                spirit_hall_capacity_multiplier = 1.10m;
+                unique_effect_description = "+10% Spirit Hall capacity";
+                break;
+            case 15:
+                summoning_recovery_multiplier = 1.10m;
+                unique_effect_description = "+10% summoning energy recovery";
+                break;
+            case 17:
+                academy_production_multiplier = 1.10m;
+                unique_effect_description = "+10% generation, value, and delivery";
+                break;
+        }
     }
 
     public static decimal GetBaseValue(int tier)

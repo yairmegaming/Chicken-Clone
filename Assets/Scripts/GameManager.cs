@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 /// <summary>Outcome of attempting to advance to the next essence tier.</summary>
 public enum EssenceTierUpgradeResult
@@ -23,7 +24,6 @@ public class GameManager
     public const decimal FirstEssenceTierUpgradeAcademyValue = 10000m;
     public const decimal EssenceTierUpgradeAcademyValueMultiplier = 5m;
     public const decimal AwakeningSigilEarningsThreshold = 1000000m;
-    public const decimal EarningsBonusPerAwakeningSigil = 2m;
     public const decimal SpiritAcademyValuePercentageOfEssenceValue = 1m;
     public const int MinimumEssenceTierForAscension = 4;
 
@@ -38,6 +38,7 @@ public class GameManager
     private readonly List<Courier> ownedCouriers;
     private readonly List<Spirit> spiritsInHalls;
     private readonly List<Spirit> spiritsInTransit;
+    private readonly List<Spirit> spiritsOnExpedition;
     private int spiritHallPurchaseCount;
     private bool summonButtonHeld;
     private decimal secondsUntilNextSummon;
@@ -52,6 +53,18 @@ public class GameManager
     private long lifetimeSpiritsSummoned;
     private long lifetimeAscensions;
     private int maximumEssenceTierReached = 1;
+    private readonly AcademyResearch permanentResearch = new AcademyResearch();
+    private int craftedRelicsMask;
+    private int claimedMilestonesMask;
+    private int activeTrialType = -1;
+    private AcademyTrialState trialState;
+    private decimal trialProgress;
+    private decimal trialSecondsRemaining;
+    private bool expeditionActive;
+    private int expeditionSpiritCount;
+    private decimal expeditionSecondsRemaining;
+    private long academyMarks;
+    private long resonanceShards;
 
     // --- Read-only state exposed to the UI ---
     /// <summary>Current spendable academy currency.</summary>
@@ -75,6 +88,19 @@ public class GameManager
     public long lifetime_spirits_summoned { get { return lifetimeSpiritsSummoned; } }
     public long lifetime_ascensions { get { return lifetimeAscensions; } }
     public int maximum_essence_tier_reached { get { return maximumEssenceTierReached; } }
+    public AcademyResearch permanent_research { get { return permanentResearch; } }
+    public long academy_marks { get { return academyMarks; } }
+    public long resonance_shards { get { return resonanceShards; } }
+    public bool expedition_active { get { return expeditionActive; } }
+    public int expedition_spirit_count { get { return expeditionSpiritCount; } }
+    public decimal expedition_seconds_remaining { get { return expeditionSecondsRemaining; } }
+    public int active_trial_type { get { return activeTrialType; } }
+    public AcademyTrialState trial_state { get { return trialState; } }
+    public decimal trial_progress { get { return trialProgress; } }
+    public decimal trial_seconds_remaining { get { return trialSecondsRemaining; } }
+    public int crafted_relics_mask { get { return craftedRelicsMask; } }
+    public int completed_milestones { get { return CountSetBits(claimedMilestonesMask); } }
+    public int total_milestones { get { return 5; } }
 
     public GameManager()
     {
@@ -82,6 +108,7 @@ public class GameManager
         ownedCouriers = new List<Courier>();
         spiritsInHalls = new List<Spirit>();
         spiritsInTransit = new List<Spirit>();
+        spiritsOnExpedition = new List<Spirit>();
         availableSummoningEnergy = BaseSummoningCapacity;
         essenceTemplate = new Essence();
         AddStarterAcademy();
@@ -91,17 +118,37 @@ public class GameManager
     public decimal GetEssenceGenerationRatePerSpirit()
     {
         return spirit.essence_generation_rate
-            * upgrades.GetCombinedMultiplier(UpgradeType.EssenceGenerationRate);
+            * upgrades.GetCombinedMultiplier(UpgradeType.EssenceGenerationRate)
+            * permanentResearch.spirit_generation_multiplier
+            * essenceTemplate.spirit_generation_multiplier
+            * essenceTemplate.academy_production_multiplier;
     }
 
     public decimal GetEssenceValueMultiplier()
     {
-        return upgrades.GetCombinedMultiplier(UpgradeType.EssenceValue);
+        decimal relicMultiplier = HasRelic(AcademyRelicType.EssenceLens) ? 1.10m : 1m;
+        return upgrades.GetCombinedMultiplier(UpgradeType.EssenceValue)
+            * permanentResearch.essence_value_multiplier
+            * essenceTemplate.essence_value_multiplier
+            * essenceTemplate.academy_production_multiplier
+            * relicMultiplier;
     }
 
     public decimal GetAwakeningSigilMultiplier()
     {
-        return 1m + awakeningSigilCount * EarningsBonusPerAwakeningSigil;
+        decimal multiplier = 1m;
+        int doublings = (int)Math.Min(awakeningSigilCount, 96L);
+        for (int index = 0; index < doublings; index++)
+        {
+            if (multiplier >= decimal.MaxValue / 2m)
+            {
+                return decimal.MaxValue;
+            }
+
+            multiplier *= 2m;
+        }
+
+        return multiplier;
     }
 
     /// <summary>
@@ -110,8 +157,10 @@ public class GameManager
     /// </summary>
     public decimal GetAcademyValue()
     {
-        int totalSpiritCount = spirit_count + pending_spirit_count;
-        return academySpending + totalSpiritCount * GetSpiritAcademyContributionPerSpirit();
+        int totalSpiritCount = spirit_count + pending_spirit_count + spiritsOnExpedition.Count;
+        return AddSaturating(
+            academySpending,
+            MultiplySaturating(totalSpiritCount, GetSpiritAcademyContributionPerSpirit()));
     }
 
     public decimal GetSpiritAcademyContributionPerSpirit()
@@ -151,6 +200,7 @@ public class GameManager
         int nextEssenceTier = current_essence_tier + 1;
         ResetAcademy(nextEssenceTier, false);
         maximumEssenceTierReached = Math.Max(maximumEssenceTierReached, nextEssenceTier);
+        UpdateMilestones();
         return EssenceTierUpgradeResult.Upgraded;
     }
 
@@ -180,6 +230,7 @@ public class GameManager
             : awakeningSigilCount + reward;
 
         lifetimeAscensions++;
+        UpdateMilestones();
         ResetAcademy(1, true);
         return UpgradePurchaseResult.Purchased;
     }
@@ -204,12 +255,21 @@ public class GameManager
     {
         decimal totalRecoveryPercentage = BaseSummoningRecoveryPercentPerMinute
             + upgrades.GetSummoningRecoveryBonusPercentagePerMinute();
-        return BaseSummoningCapacity * totalRecoveryPercentage / 100m;
+        decimal relicMultiplier = HasRelic(AcademyRelicType.SummoningBell) ? 1.10m : 1m;
+        return BaseSummoningCapacity
+            * totalRecoveryPercentage / 100m
+            * essenceTemplate.summoning_recovery_multiplier
+            * relicMultiplier;
     }
 
     public decimal GetCourierSpeedMultiplier()
     {
-        return upgrades.GetCombinedMultiplier(UpgradeType.CourierSpeed);
+        decimal relicMultiplier = HasRelic(AcademyRelicType.CourierWayfinder) ? 1.10m : 1m;
+        return upgrades.GetCombinedMultiplier(UpgradeType.CourierSpeed)
+            * permanentResearch.courier_trip_multiplier
+            * essenceTemplate.courier_trip_multiplier
+            * essenceTemplate.academy_production_multiplier
+            * relicMultiplier;
     }
 
     public decimal GetCourierCapacityMultiplier()
@@ -219,7 +279,8 @@ public class GameManager
 
     public decimal GetSpiritHallCapacityMultiplier()
     {
-        return upgrades.GetCombinedMultiplier(UpgradeType.SpiritHallCapacity);
+        return upgrades.GetCombinedMultiplier(UpgradeType.SpiritHallCapacity)
+            * essenceTemplate.spirit_hall_capacity_multiplier;
     }
 
     public decimal GetSpiritHallUpgradeCostMultiplier()
@@ -253,6 +314,125 @@ public class GameManager
         }
 
         return Math.Max(0, decimal.ToInt32(decimal.Floor(capacity)));
+    }
+
+    public IList<TierUpgrade> GetUpgradesForTier(int tier)
+    {
+        return upgrades.GetUpgradesForTier(tier);
+    }
+
+    public UpgradePurchaseResult PurchaseResearch(AcademyResearchType type)
+    {
+        if (!Enum.IsDefined(typeof(AcademyResearchType), type))
+        {
+            throw new ArgumentOutOfRangeException("type");
+        }
+
+        long cost = permanentResearch.GetNextLevelCost(type);
+        if (cost == 0L)
+        {
+            return UpgradePurchaseResult.MaxLevelReached;
+        }
+
+        if (awakeningSigilCount < cost)
+        {
+            return UpgradePurchaseResult.InsufficientFunds;
+        }
+
+        awakeningSigilCount -= cost;
+        permanentResearch.Purchase(type);
+        return UpgradePurchaseResult.Purchased;
+    }
+
+    public UpgradePurchaseResult CraftRelic(AcademyRelicType type)
+    {
+        if (!Enum.IsDefined(typeof(AcademyRelicType), type))
+        {
+            throw new ArgumentOutOfRangeException("type");
+        }
+
+        if (HasRelic(type))
+        {
+            return UpgradePurchaseResult.MaxLevelReached;
+        }
+
+        long markCost = GetRelicMarkCost(type);
+        long shardCost = GetRelicShardCost(type);
+        if (academyMarks < markCost || resonanceShards < shardCost)
+        {
+            return UpgradePurchaseResult.InsufficientFunds;
+        }
+
+        academyMarks -= markCost;
+        resonanceShards -= shardCost;
+        craftedRelicsMask |= 1 << (int)type;
+        return UpgradePurchaseResult.Purchased;
+    }
+
+    public decimal GetTrialTarget(AcademyTrialType type)
+    {
+        int tier = current_essence_tier;
+        switch (type)
+        {
+            case AcademyTrialType.Earnings:
+                return 100m * tier;
+            case AcademyTrialType.EssenceDelivery:
+                return 25m * tier;
+            case AcademyTrialType.Summoning:
+                return 10m * tier;
+            default:
+                throw new ArgumentOutOfRangeException("type");
+        }
+    }
+
+    public UpgradePurchaseResult StartTrial(AcademyTrialType type)
+    {
+        if (!Enum.IsDefined(typeof(AcademyTrialType), type))
+        {
+            throw new ArgumentOutOfRangeException("type");
+        }
+
+        if (trialState == AcademyTrialState.Active)
+        {
+            return UpgradePurchaseResult.UpgradeUnavailable;
+        }
+
+        activeTrialType = (int)type;
+        trialState = AcademyTrialState.Active;
+        trialProgress = 0m;
+        trialSecondsRemaining = 600m;
+        return UpgradePurchaseResult.Purchased;
+    }
+
+    public UpgradePurchaseResult DispatchExpedition()
+    {
+        const int requiredSpirits = 5;
+        if (expeditionActive)
+        {
+            return UpgradePurchaseResult.UpgradeUnavailable;
+        }
+
+        if (current_essence_tier < 3)
+        {
+            return UpgradePurchaseResult.TierLocked;
+        }
+
+        if (spirit_count < requiredSpirits)
+        {
+            return UpgradePurchaseResult.InsufficientSpirits;
+        }
+
+        for (int index = 0; index < requiredSpirits; index++)
+        {
+            int spiritIndex = spiritsInHalls.Count - 1;
+            spiritsOnExpedition.Add(spiritsInHalls[spiritIndex]);
+            spiritsInHalls.RemoveAt(spiritIndex);
+        }
+
+        expeditionSpiritCount = requiredSpirits;
+        expeditionSecondsRemaining = 600m;
+        expeditionActive = true;
+        return UpgradePurchaseResult.Purchased;
     }
 
     public decimal GetSpiritHallPurchaseCost()
@@ -473,15 +653,450 @@ public class GameManager
                 capacityMultiplier += courier.tier11_capacity_level * 0.20m;
             }
 
-            decimal flatCapacity = courier.capacity * GetCourierCapacityMultiplier();
-            decimal speedCapacity = courier.speed_contribution
-                * courier.speed
-                * GetCourierSpeedMultiplier();
+            decimal payloadCapacity = courier.capacity * GetCourierCapacityMultiplier();
 
-            totalCapacity += (flatCapacity + speedCapacity) * capacityMultiplier;
+            totalCapacity += payloadCapacity
+                * courier.trips_per_minute
+                * GetCourierSpeedMultiplier()
+                * capacityMultiplier;
         }
 
         return totalCapacity;
+    }
+
+    public decimal GetEssenceProductionPerMinute()
+    {
+        return spirit_count * GetEssenceGenerationRatePerSpirit();
+    }
+
+    public long GetRelicMarkCost(AcademyRelicType type)
+    {
+        switch (type)
+        {
+            case AcademyRelicType.EssenceLens:
+                return 2L;
+            case AcademyRelicType.CourierWayfinder:
+                return 3L;
+            case AcademyRelicType.SummoningBell:
+                return 4L;
+            default:
+                throw new ArgumentOutOfRangeException("type");
+        }
+    }
+
+    public long GetRelicShardCost(AcademyRelicType type)
+    {
+        switch (type)
+        {
+            case AcademyRelicType.EssenceLens:
+                return 5L;
+            case AcademyRelicType.CourierWayfinder:
+                return 10L;
+            case AcademyRelicType.SummoningBell:
+                return 15L;
+            default:
+                throw new ArgumentOutOfRangeException("type");
+        }
+    }
+
+    public bool IsRelicCrafted(AcademyRelicType type)
+    {
+        if (!Enum.IsDefined(typeof(AcademyRelicType), type))
+        {
+            throw new ArgumentOutOfRangeException("type");
+        }
+
+        return HasRelic(type);
+    }
+
+    public AcademySaveData CaptureSaveData()
+    {
+        AcademySaveData data = new AcademySaveData
+        {
+            saved_at_utc_ticks = DateTime.UtcNow.Ticks,
+            money = SaveDecimal(money),
+            academy_spending = SaveDecimal(academySpending),
+            gross_earnings_since_ascension = SaveDecimal(grossEarningsSinceAscension),
+            lifetime_academy_spending = SaveDecimal(lifetimeAcademySpending),
+            lifetime_earnings = SaveDecimal(lifetimeEarnings),
+            lifetime_essence_delivered = SaveDecimal(lifetimeEssenceDelivered),
+            lifetime_playtime_seconds = SaveDecimal(lifetimePlaytimeSeconds),
+            available_summoning_energy = SaveDecimal(availableSummoningEnergy),
+            seconds_until_next_summon = SaveDecimal(secondsUntilNextSummon),
+            spirit_base_generation_rate = SaveDecimal(spirit.essence_generation_rate),
+            essence_tier = current_essence_tier,
+            maximum_essence_tier_reached = maximumEssenceTierReached,
+            spirit_hall_purchase_count = spiritHallPurchaseCount,
+            awakening_sigil_count = awakeningSigilCount,
+            lifetime_spirits_summoned = lifetimeSpiritsSummoned,
+            lifetime_ascensions = lifetimeAscensions,
+            spirit_generation_level = permanentResearch.spirit_attunement_level,
+            essence_alchemy_level = permanentResearch.essence_alchemy_level,
+            courier_routing_level = permanentResearch.courier_routing_level,
+            academy_marks = academyMarks,
+            resonance_shards = resonanceShards,
+            crafted_relics = craftedRelicsMask,
+            claimed_milestones = claimedMilestonesMask,
+            active_trial_type = activeTrialType,
+            trial_state = (int)trialState,
+            trial_progress = SaveDecimal(trialProgress),
+            trial_seconds_remaining = SaveDecimal(trialSecondsRemaining),
+            expedition_active = expeditionActive ? 1 : 0,
+            expedition_spirit_count = expeditionSpiritCount,
+            expedition_seconds_remaining = SaveDecimal(expeditionSecondsRemaining),
+            tier_upgrades = upgrades.CaptureTierProgress(),
+            special_upgrades = upgrades.CaptureSpecialProgress()
+        };
+
+        foreach (SpiritHall spiritHall in ownedSpiritHalls)
+        {
+            data.spirit_hall_tiers.Add(spiritHall.spirit_hall_tier);
+        }
+
+        foreach (Courier courier in ownedCouriers)
+        {
+            data.couriers.Add(new CourierSaveData
+            {
+                tier = courier.courier_tier,
+                tier11_capacity_level = courier.tier11_capacity_level
+            });
+        }
+
+        foreach (Spirit housedSpirit in spiritsInHalls)
+        {
+            data.spirits.Add(new SpiritSaveData { location = 0, remaining_transit_seconds = "0" });
+        }
+
+        foreach (Spirit travellingSpirit in spiritsInTransit)
+        {
+            data.spirits.Add(new SpiritSaveData
+            {
+                location = 1,
+                remaining_transit_seconds = SaveDecimal(travellingSpirit.remaining_transit_seconds)
+            });
+        }
+
+        foreach (Spirit expeditionSpirit in spiritsOnExpedition)
+        {
+            data.spirits.Add(new SpiritSaveData { location = 2, remaining_transit_seconds = "0" });
+        }
+
+        return data;
+    }
+
+    public bool TryRestoreSaveData(AcademySaveData data, out string error)
+    {
+        error = null;
+        if (data == null || data.version != AcademySaveData.CurrentVersion)
+        {
+            error = "Save data is missing or uses an unsupported version.";
+            return false;
+        }
+
+        decimal savedMoney;
+        decimal savedAcademySpending;
+        decimal savedGrossEarnings;
+        decimal savedLifetimeSpending;
+        decimal savedLifetimeEarnings;
+        decimal savedLifetimeEssence;
+        decimal savedLifetimePlaytime;
+        decimal savedSummoningEnergy;
+        decimal savedSummonTimer;
+        decimal savedSpiritRate;
+        decimal savedTrialProgress;
+        decimal savedTrialTimer;
+        decimal savedExpeditionTimer;
+        if (!TryParseSaveDecimal(data.money, out savedMoney)
+            || !TryParseSaveDecimal(data.academy_spending, out savedAcademySpending)
+            || !TryParseSaveDecimal(data.gross_earnings_since_ascension, out savedGrossEarnings)
+            || !TryParseSaveDecimal(data.lifetime_academy_spending, out savedLifetimeSpending)
+            || !TryParseSaveDecimal(data.lifetime_earnings, out savedLifetimeEarnings)
+            || !TryParseSaveDecimal(data.lifetime_essence_delivered, out savedLifetimeEssence)
+            || !TryParseSaveDecimal(data.lifetime_playtime_seconds, out savedLifetimePlaytime)
+            || !TryParseSaveDecimal(data.available_summoning_energy, out savedSummoningEnergy)
+            || !TryParseSaveDecimal(data.seconds_until_next_summon, out savedSummonTimer)
+            || !TryParseSaveDecimal(data.spirit_base_generation_rate, out savedSpiritRate)
+            || !TryParseSaveDecimal(data.trial_progress, out savedTrialProgress)
+            || !TryParseSaveDecimal(data.trial_seconds_remaining, out savedTrialTimer)
+            || !TryParseSaveDecimal(data.expedition_seconds_remaining, out savedExpeditionTimer))
+        {
+            error = "Save data contains an invalid numeric value.";
+            return false;
+        }
+
+        bool expeditionIsActive = data.expedition_active != 0;
+        AcademyTrialState savedTrialState = (AcademyTrialState)data.trial_state;
+        if (savedMoney < 0m || savedAcademySpending < 0m || savedGrossEarnings < 0m
+            || savedLifetimeSpending < 0m || savedLifetimeEarnings < 0m || savedLifetimeEssence < 0m
+            || savedLifetimePlaytime < 0m || savedSummoningEnergy < 0m || savedSummonTimer < 0m
+            || savedSpiritRate <= 0m || savedTrialProgress < 0m || savedTrialTimer < 0m
+            || savedExpeditionTimer < 0m || data.essence_tier < 1
+            || data.essence_tier > Essence.MaximumTier
+            || data.maximum_essence_tier_reached < data.essence_tier
+            || data.maximum_essence_tier_reached > Essence.MaximumTier
+            || data.spirit_hall_purchase_count < 0
+            || data.awakening_sigil_count < 0 || data.lifetime_spirits_summoned < 0
+            || data.lifetime_ascensions < 0 || data.academy_marks < 0 || data.resonance_shards < 0
+            || data.crafted_relics < 0 || data.crafted_relics > 7
+            || data.claimed_milestones < 0 || data.claimed_milestones > 31
+            || data.spirit_generation_level < 0 || data.spirit_generation_level > AcademyResearch.MaximumLevel
+            || data.essence_alchemy_level < 0 || data.essence_alchemy_level > AcademyResearch.MaximumLevel
+            || data.courier_routing_level < 0 || data.courier_routing_level > AcademyResearch.MaximumLevel
+            || data.spirit_hall_tiers == null || data.spirit_hall_tiers.Count < 1
+            || data.spirit_hall_tiers.Count > 4 || data.couriers == null
+            || data.couriers.Count < 1 || data.couriers.Count > Upgrades.MaximumCourierLimit
+            || data.spirits == null || data.tier_upgrades == null || data.special_upgrades == null
+            || !Enum.IsDefined(typeof(AcademyTrialState), savedTrialState)
+            || data.expedition_active < 0 || data.expedition_active > 1
+            || (data.active_trial_type < -1
+                || data.active_trial_type >= Enum.GetValues(typeof(AcademyTrialType)).Length)
+            || (savedTrialState == AcademyTrialState.Active && data.active_trial_type < 0)
+            || (savedTrialState == AcademyTrialState.Active
+                && (savedTrialTimer <= 0m || savedTrialTimer > 600m))
+            || (expeditionIsActive && (savedExpeditionTimer <= 0m || savedExpeditionTimer > 600m
+                || data.expedition_spirit_count != 5))
+            || (expeditionIsActive != (data.expedition_spirit_count > 0)))
+        {
+            error = "Save data failed validation.";
+            return false;
+        }
+
+        if (data.saved_at_utc_ticks <= 0 || data.saved_at_utc_ticks > DateTime.MaxValue.Ticks)
+        {
+            error = "Save data has an invalid timestamp.";
+            return false;
+        }
+
+        List<SpiritHall> restoredHalls = new List<SpiritHall>();
+        foreach (int tier in data.spirit_hall_tiers)
+        {
+            if (tier < 1 || tier > SpiritHall.MaximumTier)
+            {
+                error = "Save data contains an invalid Spirit Hall tier.";
+                return false;
+            }
+
+            SpiritHall hall = new SpiritHall();
+            for (int level = 1; level < tier; level++)
+            {
+                hall.UpgradeTier();
+            }
+
+            restoredHalls.Add(hall);
+        }
+
+        List<Courier> restoredCouriers = new List<Courier>();
+        foreach (CourierSaveData savedCourier in data.couriers)
+        {
+            if (savedCourier == null || savedCourier.tier < 1
+                || savedCourier.tier > Courier.MaximumTier
+                || savedCourier.tier11_capacity_level < 0
+                || savedCourier.tier11_capacity_level > Tier11CourierLevelUnlock.MaximumCapacityLevels
+                || (savedCourier.tier11_capacity_level > 0 && savedCourier.tier != Courier.MaximumTier))
+            {
+                error = "Save data contains an invalid courier.";
+                return false;
+            }
+
+            Courier courier = new Courier();
+            for (int level = 1; level < savedCourier.tier; level++)
+            {
+                courier.UpgradeTier();
+            }
+
+            for (int level = 0; level < savedCourier.tier11_capacity_level; level++)
+            {
+                courier.UpgradeTier11Capacity();
+            }
+
+            restoredCouriers.Add(courier);
+        }
+
+        List<Spirit> restoredHousedSpirits = new List<Spirit>();
+        List<Spirit> restoredTravellingSpirits = new List<Spirit>();
+        List<Spirit> restoredExpeditionSpirits = new List<Spirit>();
+        foreach (SpiritSaveData savedSpirit in data.spirits)
+        {
+            if (savedSpirit == null)
+            {
+                error = "Save data contains an invalid spirit.";
+                return false;
+            }
+
+            Spirit restoredSpirit = new Spirit();
+            restoredSpirit.essence_generation_rate = savedSpiritRate;
+            if (savedSpirit.location == 0)
+            {
+                restoredHousedSpirits.Add(restoredSpirit);
+            }
+            else if (savedSpirit.location == 1)
+            {
+                decimal remainingTransit;
+                if (!TryParseSaveDecimal(savedSpirit.remaining_transit_seconds, out remainingTransit)
+                    || remainingTransit <= 0m || remainingTransit > SpiritTransitSeconds)
+                {
+                    error = "Save data contains an invalid spirit transit timer.";
+                    return false;
+                }
+
+                restoredSpirit.is_transit = true;
+                restoredSpirit.remaining_transit_seconds = remainingTransit;
+                restoredTravellingSpirits.Add(restoredSpirit);
+            }
+            else if (savedSpirit.location == 2 && expeditionIsActive)
+            {
+                restoredExpeditionSpirits.Add(restoredSpirit);
+            }
+            else
+            {
+                error = "Save data contains an invalid spirit location.";
+                return false;
+            }
+        }
+
+        if (restoredExpeditionSpirits.Count != data.expedition_spirit_count
+            || (expeditionIsActive && restoredExpeditionSpirits.Count != 5)
+            || (!expeditionIsActive && restoredExpeditionSpirits.Count != 0))
+        {
+            error = "Save data contains an inconsistent expedition party.";
+            return false;
+        }
+
+        Upgrades restoredUpgrades = new Upgrades();
+        try
+        {
+            restoredUpgrades.RestoreProgress(data.tier_upgrades, data.special_upgrades);
+        }
+        catch (ArgumentException exception)
+        {
+            error = "Save data contains invalid upgrade progress: " + exception.Message;
+            return false;
+        }
+
+        if (restoredCouriers.Count > restoredUpgrades.GetMaximumCourierLimit())
+        {
+            error = "Save data contains more couriers than the unlocked limit.";
+            return false;
+        }
+
+        int restoredSpiritCount = restoredHousedSpirits.Count
+            + restoredTravellingSpirits.Count
+            + restoredExpeditionSpirits.Count;
+        decimal baseHallCapacity = 0m;
+        foreach (SpiritHall hall in restoredHalls)
+        {
+            baseHallCapacity += hall.capacity;
+        }
+
+        Essence restoredEssence = new Essence(data.essence_tier);
+        decimal effectiveHallCapacity = baseHallCapacity
+            * restoredUpgrades.GetCombinedMultiplier(UpgradeType.SpiritHallCapacity)
+            * restoredEssence.spirit_hall_capacity_multiplier;
+        if (restoredSpiritCount > Math.Floor(effectiveHallCapacity))
+        {
+            error = "Save data contains more spirits than the unlocked Spirit Hall capacity.";
+            return false;
+        }
+
+        money = savedMoney;
+        academySpending = savedAcademySpending;
+        grossEarningsSinceAscension = savedGrossEarnings;
+        lifetimeAcademySpending = savedLifetimeSpending;
+        lifetimeEarnings = savedLifetimeEarnings;
+        lifetimeEssenceDelivered = savedLifetimeEssence;
+        lifetimePlaytimeSeconds = savedLifetimePlaytime;
+        availableSummoningEnergy = savedSummoningEnergy;
+        secondsUntilNextSummon = savedSummonTimer;
+        spirit = new Spirit { essence_generation_rate = savedSpiritRate };
+        essenceTemplate = restoredEssence;
+        maximumEssenceTierReached = data.maximum_essence_tier_reached;
+        spiritHallPurchaseCount = data.spirit_hall_purchase_count;
+        awakeningSigilCount = data.awakening_sigil_count;
+        lifetimeSpiritsSummoned = data.lifetime_spirits_summoned;
+        lifetimeAscensions = data.lifetime_ascensions;
+        academyMarks = data.academy_marks;
+        resonanceShards = data.resonance_shards;
+        craftedRelicsMask = data.crafted_relics;
+        claimedMilestonesMask = data.claimed_milestones;
+        activeTrialType = data.active_trial_type;
+        trialState = savedTrialState;
+        trialProgress = savedTrialProgress;
+        trialSecondsRemaining = savedTrialTimer;
+        expeditionActive = expeditionIsActive;
+        expeditionSpiritCount = data.expedition_spirit_count;
+        expeditionSecondsRemaining = savedExpeditionTimer;
+        permanentResearch.RestoreLevels(
+            data.spirit_generation_level,
+            data.essence_alchemy_level,
+            data.courier_routing_level);
+
+        ownedSpiritHalls.Clear();
+        ownedSpiritHalls.AddRange(restoredHalls);
+        ownedCouriers.Clear();
+        ownedCouriers.AddRange(restoredCouriers);
+        spiritsInHalls.Clear();
+        spiritsInHalls.AddRange(restoredHousedSpirits);
+        spiritsInTransit.Clear();
+        spiritsInTransit.AddRange(restoredTravellingSpirits);
+        spiritsOnExpedition.Clear();
+        spiritsOnExpedition.AddRange(restoredExpeditionSpirits);
+        upgrades = restoredUpgrades;
+        summonButtonHeld = false;
+        availableSummoningEnergy = Math.Min(availableSummoningEnergy, GetMaximumSummoningEnergy());
+        return true;
+    }
+
+    public decimal SimulateOfflineProgress(decimal elapsedSeconds)
+    {
+        if (elapsedSeconds < 0m)
+        {
+            throw new ArgumentOutOfRangeException("elapsedSeconds");
+        }
+
+        decimal startingMoney = money;
+        decimal remainingTime = elapsedSeconds;
+        decimal previousPlaytime = lifetimePlaytimeSeconds;
+        while (remainingTime > 0m)
+        {
+            decimal step = Math.Min(60m, remainingTime);
+            foreach (Spirit spiritInTransit in spiritsInTransit)
+            {
+                if (spiritInTransit.remaining_transit_seconds < step)
+                {
+                    step = spiritInTransit.remaining_transit_seconds;
+                }
+            }
+
+            if (expeditionActive && expeditionSecondsRemaining < step)
+            {
+                step = expeditionSecondsRemaining;
+            }
+
+            if (trialState == AcademyTrialState.Active && trialSecondsRemaining < step)
+            {
+                step = trialSecondsRemaining;
+            }
+
+            if (step <= 0m)
+            {
+                ProcessArrivals();
+                CompleteExpeditionIfReady();
+                if (trialState == AcademyTrialState.Active && trialSecondsRemaining <= 0m)
+                {
+                    trialSecondsRemaining = 0m;
+                    trialState = AcademyTrialState.Failed;
+                }
+
+                continue;
+            }
+
+            ProcessEssenceSales(spirit_count, step / 60m);
+            AdvanceTime(step);
+            remainingTime -= step;
+        }
+
+        lifetimePlaytimeSeconds = previousPlaytime;
+        return money - startingMoney;
     }
 
     public decimal GetEssenceDeliveredPerMinute(int spiritCount)
@@ -502,7 +1117,7 @@ public class GameManager
 
         if (spiritsInTransit.Count > 0)
         {
-            value *= GetTransitResonanceMultiplier();
+            value = MultiplySaturating(value, GetTransitResonanceMultiplier());
         }
 
         return value;
@@ -510,14 +1125,14 @@ public class GameManager
 
     private decimal GetPermanentEssenceValue()
     {
-        return essenceTemplate.base_value
-            * GetEssenceValueMultiplier()
-            * GetAwakeningSigilMultiplier();
+        return MultiplySaturating(
+            MultiplySaturating(essenceTemplate.base_value, GetEssenceValueMultiplier()),
+            GetAwakeningSigilMultiplier());
     }
 
     public decimal GetRevenuePerMinute(int spiritCount)
     {
-        return GetEssenceDeliveredPerMinute(spiritCount) * GetEssenceSaleValue();
+        return MultiplySaturating(GetEssenceDeliveredPerMinute(spiritCount), GetEssenceSaleValue());
     }
 
     public decimal GetEssenceDeliveredPerMinute()
@@ -566,6 +1181,12 @@ public class GameManager
         while (remainingTime > 0m)
         {
             ProcessArrivals();
+            CompleteExpeditionIfReady();
+            if (trialState == AcademyTrialState.Active && trialSecondsRemaining <= 0m)
+            {
+                trialSecondsRemaining = 0m;
+                trialState = AcademyTrialState.Failed;
+            }
 
             if (summonButtonHeld && secondsUntilNextSummon <= 0m)
             {
@@ -587,6 +1208,16 @@ public class GameManager
                 }
             }
 
+            if (expeditionActive && expeditionSecondsRemaining < timeStep)
+            {
+                timeStep = expeditionSecondsRemaining;
+            }
+
+            if (trialState == AcademyTrialState.Active && trialSecondsRemaining < timeStep)
+            {
+                timeStep = trialSecondsRemaining;
+            }
+
             if (timeStep <= 0m)
             {
                 ProcessArrivals();
@@ -600,6 +1231,21 @@ public class GameManager
 
             RecoverSummoningEnergy(timeStep);
 
+            if (expeditionActive)
+            {
+                expeditionSecondsRemaining -= timeStep;
+            }
+
+            if (trialState == AcademyTrialState.Active)
+            {
+                trialSecondsRemaining -= timeStep;
+                if (trialSecondsRemaining <= 0m)
+                {
+                    trialSecondsRemaining = 0m;
+                    trialState = AcademyTrialState.Failed;
+                }
+            }
+
             if (secondsUntilNextSummon > 0m)
             {
                 secondsUntilNextSummon -= timeStep;
@@ -607,6 +1253,7 @@ public class GameManager
 
             remainingTime -= timeStep;
             ProcessArrivals();
+            CompleteExpeditionIfReady();
 
             if (summonButtonHeld && secondsUntilNextSummon <= 0m)
             {
@@ -615,7 +1262,7 @@ public class GameManager
             }
         }
 
-        lifetimePlaytimeSeconds += elapsedSeconds;
+        lifetimePlaytimeSeconds = AddSaturating(lifetimePlaytimeSeconds, elapsedSeconds);
     }
 
     // --- Upgrade catalog access and purchase handling ---
@@ -740,6 +1387,10 @@ public class GameManager
         if (result == UpgradePurchaseResult.Purchased)
         {
             SpendAcademyMoney(cost);
+            if (tier <= upgrades.upgrade_tier)
+            {
+                UpdateMilestones();
+            }
         }
 
         return result;
@@ -755,11 +1406,14 @@ public class GameManager
         }
 
         decimal essenceDelivered = GetEssenceDeliveredPerMinute(spiritCount) * elapsedMinutes;
-        decimal earned = essenceDelivered * GetEssenceSaleValue();
-        money += earned;
-        grossEarningsSinceAscension += earned;
-        lifetimeEarnings += earned;
+        decimal earned = MultiplySaturating(essenceDelivered, GetEssenceSaleValue());
+        money = AddSaturating(money, earned);
+        grossEarningsSinceAscension = AddSaturating(grossEarningsSinceAscension, earned);
+        lifetimeEarnings = AddSaturating(lifetimeEarnings, earned);
         lifetimeEssenceDelivered += essenceDelivered;
+        AdvanceTrialProgress(AcademyTrialType.EssenceDelivery, essenceDelivered);
+        AdvanceTrialProgress(AcademyTrialType.Earnings, earned);
+        UpdateMilestones();
     }
 
     private void SpendAcademyMoney(decimal amount)
@@ -783,6 +1437,14 @@ public class GameManager
         ownedCouriers.Clear();
         spiritsInHalls.Clear();
         spiritsInTransit.Clear();
+        spiritsOnExpedition.Clear();
+        expeditionActive = false;
+        expeditionSpiritCount = 0;
+        expeditionSecondsRemaining = 0m;
+        activeTrialType = -1;
+        trialState = AcademyTrialState.NotStarted;
+        trialProgress = 0m;
+        trialSecondsRemaining = 0m;
 
         spirit = new Spirit();
         spiritHallTemplate = new SpiritHall();
@@ -831,7 +1493,7 @@ public class GameManager
 
     private void TrySummonSpirit()
     {
-        if (spirit_count + pending_spirit_count >= GetEffectiveSpiritHallCapacity())
+        if (spirit_count + pending_spirit_count + expeditionSpiritCount >= GetEffectiveSpiritHallCapacity())
         {
             return;
         }
@@ -848,6 +1510,8 @@ public class GameManager
         newSpirit.remaining_transit_seconds = SpiritTransitSeconds;
         spiritsInTransit.Add(newSpirit);
         lifetimeSpiritsSummoned++;
+        AdvanceTrialProgress(AcademyTrialType.Summoning, 1m);
+        UpdateMilestones();
     }
 
     private void RecoverSummoningEnergy(decimal elapsedSeconds)
@@ -874,6 +1538,100 @@ public class GameManager
         }
     }
 
+    private void CompleteExpeditionIfReady()
+        {
+            if (!expeditionActive || expeditionSecondsRemaining > 0m)
+            {
+                return;
+            }
+
+            foreach (Spirit spirit in spiritsOnExpedition)
+            {
+                spirit.is_transit = false;
+                spirit.remaining_transit_seconds = 0m;
+                spiritsInHalls.Add(spirit);
+            }
+
+            spiritsOnExpedition.Clear();
+            long reward = Math.Max(1L, current_essence_tier * 5L);
+            resonanceShards = AddSaturating(resonanceShards, reward);
+            expeditionActive = false;
+            expeditionSpiritCount = 0;
+            expeditionSecondsRemaining = 0m;
+        }
+
+    private void AdvanceTrialProgress(AcademyTrialType type, decimal amount)
+        {
+            if (trialState != AcademyTrialState.Active || activeTrialType != (int)type || amount <= 0m)
+            {
+                return;
+            }
+
+            trialProgress = Math.Min(GetTrialTarget(type), AddSaturating(trialProgress, amount));
+            if (trialProgress >= GetTrialTarget(type))
+            {
+                trialState = AcademyTrialState.Completed;
+                trialSecondsRemaining = 0m;
+                academyMarks = AddSaturating(academyMarks, 1L);
+            }
+        }
+
+    private void UpdateMilestones()
+        {
+            AwardMilestone(0, lifetimeSpiritsSummoned >= 10);
+            AwardMilestone(1, lifetimeSpiritsSummoned >= 100);
+            AwardMilestone(2, lifetimeEssenceDelivered >= 1000m);
+            AwardMilestone(3, maximumEssenceTierReached >= 5);
+            AwardMilestone(4, lifetimeAscensions >= 1);
+        }
+
+    private void AwardMilestone(int index, bool achieved)
+        {
+            int milestoneBit = 1 << index;
+            if (achieved && (claimedMilestonesMask & milestoneBit) == 0)
+            {
+                claimedMilestonesMask |= milestoneBit;
+                academyMarks = AddSaturating(academyMarks, 1L);
+            }
+        }
+
+    private static decimal MultiplySaturating(decimal left, decimal right)
+        {
+            if (left == 0m || right == 0m)
+            {
+                return 0m;
+            }
+
+            if (left > 0m && right > 1m && left > decimal.MaxValue / right)
+            {
+                return decimal.MaxValue;
+            }
+
+            return left * right;
+        }
+
+        private static string SaveDecimal(decimal value)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static bool TryParseSaveDecimal(string value, out decimal parsed)
+        {
+            parsed = 0m;
+            return !string.IsNullOrEmpty(value)
+                && decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out parsed);
+        }
+
+    private static decimal AddSaturating(decimal left, decimal right)
+        {
+            return left > decimal.MaxValue - right ? decimal.MaxValue : left + right;
+        }
+
+    private static long AddSaturating(long left, long right)
+    {
+        return left > long.MaxValue - right ? long.MaxValue : left + right;
+    }
+
     private static decimal GetCourierTierBaseCost(int tier)
     {
         if (tier < 1 || tier > Courier.MaximumTier)
@@ -888,5 +1646,22 @@ public class GameManager
         }
 
         return cost;
+    }
+
+    private bool HasRelic(AcademyRelicType type)
+    {
+        return (craftedRelicsMask & (1 << (int)type)) != 0;
+    }
+
+    private static int CountSetBits(int value)
+    {
+        int count = 0;
+        while (value != 0)
+        {
+            count += value & 1;
+            value >>= 1;
+        }
+
+        return count;
     }
 }

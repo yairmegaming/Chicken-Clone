@@ -15,7 +15,25 @@ when the scene starts; no Canvas setup is required.
 
 On the Academy tab, hold **Summon Spirits** to send spirits from the Summoning Gate to a Spirit Hall.
 The preview shows their 30-second transit and displays spirits that have arrived. Menu tabs let you
-try the upgrade, Spirit Hall, courier, essence-tier, and ascension flows.
+use upgrades, Spirit Halls, couriers, essence tiers, ascension, research, trials, expeditions, and settings.
+
+## Gameplay loop
+
+- Spirits generate the current tier's essence; courier throughput is payload per trip multiplied by trips per minute.
+- Buy tiered upgrades, Spirit Halls, and couriers to improve production and delivery. Percentage upgrades compound,
+  while the separate multiplier track applies its own x multiplier. New upgrade tiers unlock when 75% of the offers
+  in each earlier tier have been purchased.
+- Academy Value is current academy spending plus 1% of the permanent essence value for each spirit, including spirits
+  in transit or on an expedition. The temporary Transit Resonance bonus does not count toward Academy Value.
+- Reaching the Academy Value requirement lets you sell the current academy and advance to the next essence tier.
+  At tier 4, ascend to reset to tier 1 and earn one Awakening Sigil per million lifetime earnings since the previous
+  ascension. Each Sigil doubles earnings; spend Sigils on permanent research instead of keeping them for that
+  multiplier. Each research branch costs 1, 2, 3, 4, then 5 Sigils per level, and research persists through resets.
+- Solo ten-minute trials award Academy Marks. From essence tier 3, five housed spirits can go on a ten-minute
+  expedition for Resonance Shards; spend both reward types to craft permanent relics. One-time milestones also award
+  Academy Marks.
+- Progress saves automatically and on pause/quit. Up to 24 hours of offline progress is simulated on return.
+  Save data and audio preferences are stored locally with Unity PlayerPrefs.
 
 ## Assigning sprites
 
@@ -30,7 +48,7 @@ section on its `GameManagerBehaviour` component:
 
 - `Assets/Scripts/` — gameplay model, Unity behaviours, and runtime UI.
 - `Assets/Scenes/Main.unity` — playable starter scene.
-- `Packages/manifest.json` — Unity UI package dependency.
+- `Packages/manifest.json` — Unity UI and JSON serialization module dependencies.
 - `ProjectSettings/` — editor version and build scene configuration.
 
 ## GitHub
