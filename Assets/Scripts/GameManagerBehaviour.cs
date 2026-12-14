@@ -20,9 +20,14 @@ public class GameManagerBehaviour : MonoBehaviour
     [Tooltip("Sprite shown for spirit couriers. Leave empty to use the built-in placeholder.")]
     public Sprite courier_sprite;
 
+    [Header("Accounts and Cloud Saves (Optional)")]
+    [Tooltip("Create a PlayFabAccountConfig asset and assign your public PlayFab/Google identifiers here.")]
+    public PlayFabAccountConfig playfab_account_config;
+
     // The model owns game rules; this behaviour connects it to Unity's frame and UI lifecycle.
     public GameManager game_manager { get; private set; }
     public GameUIController ui_controller { get; private set; }
+    public PlayFabAccountService account_service { get; private set; }
 
     /// <summary>Creates a fresh academy model and builds the runtime UI.</summary>
     private void Awake()
@@ -43,6 +48,13 @@ public class GameManagerBehaviour : MonoBehaviour
             ui_controller = gameObject.AddComponent<GameUIController>();
         }
 
+        account_service = GetComponent<PlayFabAccountService>();
+        if (account_service == null)
+        {
+            account_service = gameObject.AddComponent<PlayFabAccountService>();
+        }
+
+        account_service.Initialize(playfab_account_config);
         ui_controller.Initialize(
             this,
             spirit_sprite,

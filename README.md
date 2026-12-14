@@ -35,7 +35,35 @@ use upgrades, Spirit Halls, couriers, essence tiers, ascension, research, trials
   expedition for Resonance Shards; spend both reward types to craft permanent relics. One-time milestones also award
   Academy Marks.
 - Progress saves automatically and on pause/quit. Up to 24 hours of offline progress is simulated on return.
-  Save data and audio preferences are stored locally with Unity PlayerPrefs.
+  The local save and audio preferences are stored with Unity PlayerPrefs.
+
+## Accounts and cloud saves
+
+PlayFab account and private cloud-save support is available for Windows Steam, Windows Google OAuth, and Android
+Google Play Games. Local saving remains enabled. Signing in does not replace a save automatically:
+
+1. In the Project window, create **Create > Spirit Academy > PlayFab Account Config**.
+2. Enter the PlayFab Title ID. For Windows Google OAuth, also enter the Google **Web application** client ID and
+   register the configured loopback redirect URI (default `http://127.0.0.1:43851/`) in that OAuth client.
+3. Assign the config asset to **PlayFab Account Config** on the `Spirit Academy` scene object's
+   `GameManagerBehaviour`.
+4. Configure the matching Google and Steam providers in the PlayFab title dashboard and configure Google Play Games
+   Services for the Android application.
+5. In game, open **Settings** and sign in. If cloud progress already exists, choose **Load cloud save on this device**
+   or **Replace cloud save with this device**. Uploading local data is explicit; loading cloud data refreshes its
+   timestamp in the cloud after offline earnings are applied. Use **Sign out on this device** to switch providers.
+
+Google Play Games plugin 2.3.0 and Steamworks.NET are included as project dependencies. Use
+**Window > Google Play Games > Setup > Android setup...** to enter the Android game's application ID and configure
+its Play Games Services resources.
+Steam sign-in requires the game to be launched through Steam and the Steam add-on to be configured for the same
+Steam App ID in PlayFab. Account linking buttons appear after signing in.
+
+Only public identifiers belong in the Unity project: PlayFab Title ID, Steam App ID, and Google client ID. Never put
+the Google OAuth client secret or Steam publisher/Web API key in the game or repository; configure those secrets in
+the provider dashboards. The Windows Google OAuth flow requires the registered loopback redirect URI to match the
+config asset exactly. Provider authentication still needs to be tested with your own PlayFab, Google, and Steam
+dashboard configuration.
 
 ## Assigning sprites
 
@@ -50,7 +78,8 @@ section on its `GameManagerBehaviour` component:
 
 - `Assets/Scripts/` — gameplay model, Unity behaviours, and runtime UI.
 - `Assets/Scenes/Main.unity` — playable starter scene.
-- `Packages/manifest.json` — Unity UI and JSON serialization module dependencies.
+- `Packages/manifest.json` — Unity modules and Steamworks.NET dependency.
+- `Assets/GooglePlayGames/` — Google Play Games Services Unity plugin.
 - `ProjectSettings/` — editor version and build scene configuration.
 
 ## GitHub

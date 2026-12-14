@@ -78,9 +78,19 @@ public class GameUIController : MonoBehaviour
     private Text trialSummaryText;
     private Text expeditionSummaryText;
     private Text lifetimeStatsText;
+    private Text accountStatusText;
     private GameObject lifetimeStatsOverlay;
     private Slider audioVolumeSlider;
     private Button muteButton;
+    private Button signInSteamButton;
+    private Button signInGoogleButton;
+    private Button signOutButton;
+    private Button linkSteamButton;
+    private Button linkGoogleButton;
+    private Button refreshCloudButton;
+    private Button loadCloudButton;
+    private Button uploadCloudButton;
+    private PlayFabAccountService accountService;
 
     private bool audioMuted;
     private float savedAudioVolume = 1f;
@@ -109,6 +119,7 @@ public class GameUIController : MonoBehaviour
         }
 
         gameManagerBehaviour = managerBehaviour;
+        accountService = managerBehaviour.account_service;
         savedAudioVolume = PlayerPrefs.GetFloat("SpiritAcademy.AudioVolume", 1f);
         audioMuted = PlayerPrefs.GetInt("SpiritAcademy.AudioMuted", 0) != 0;
         AudioListener.volume = audioMuted ? 0f : savedAudioVolume;
@@ -1416,6 +1427,104 @@ public class GameUIController : MonoBehaviour
             },
             AccentColor,
             56f);
+
+        GameObject accountCard = CreateCard(settingsContent, "Account and Cloud Saves");
+        accountStatusText = CreateTextElement(
+            accountCard.transform,
+            "Account Status",
+            GetAccountStatus(),
+            16,
+            MutedTextColor,
+            TextAnchor.MiddleLeft,
+            42f);
+        CreateTextElement(
+            accountCard.transform,
+            "Cloud Save Guidance",
+            "Cloud saves are private to your PlayFab account. Choose explicitly before replacing this device's save.",
+            14,
+            MutedTextColor,
+            TextAnchor.MiddleLeft,
+            48f);
+        signInSteamButton = CreateButton(
+            accountCard.transform,
+            "Sign In With Steam",
+            "Sign in with Steam",
+            delegate
+            {
+                accountService.BeginSteamSignIn(OnAccountRequestCompleted);
+            },
+            SecondaryColor,
+            48f);
+        signInGoogleButton = CreateButton(
+            accountCard.transform,
+            "Sign In With Google",
+            "Sign in with Google",
+            delegate
+            {
+                accountService.BeginGoogleSignIn(OnAccountRequestCompleted);
+            },
+            SecondaryColor,
+            48f);
+        signOutButton = CreateButton(
+            accountCard.transform,
+            "Sign Out",
+            "Sign out on this device",
+            delegate
+            {
+                accountService.SignOut(OnAccountRequestCompleted);
+            },
+            SecondaryColor,
+            48f);
+        linkSteamButton = CreateButton(
+            accountCard.transform,
+            "Link Steam Account",
+            "Link Steam to this account",
+            delegate
+            {
+                accountService.BeginSteamLink(OnAccountRequestCompleted);
+            },
+            SecondaryColor,
+            48f);
+        linkGoogleButton = CreateButton(
+            accountCard.transform,
+            "Link Google Account",
+            "Link Google to this account",
+            delegate
+            {
+                accountService.BeginGoogleLink(OnAccountRequestCompleted);
+            },
+            SecondaryColor,
+            48f);
+        refreshCloudButton = CreateButton(
+            accountCard.transform,
+            "Refresh Cloud Save",
+            "Check cloud save",
+            delegate
+            {
+                accountService.RefreshCloudSave(OnAccountRequestCompleted);
+            },
+            SecondaryColor,
+            48f);
+        loadCloudButton = CreateButton(
+            accountCard.transform,
+            "Load Cloud Save",
+            "Load cloud save on this device",
+            delegate
+            {
+                accountService.LoadCloudSave(Game, OnAccountRequestCompleted);
+            },
+            AccentColor,
+            48f);
+        uploadCloudButton = CreateButton(
+            accountCard.transform,
+            "Upload Local Save",
+            "Replace cloud save with this device",
+            delegate
+            {
+                accountService.UploadLocalSave(Game, OnAccountRequestCompleted);
+            },
+            AccentColor,
+            48f);
     }
 
     private void BuildLifetimeStatsOverlay(Transform parent)
@@ -1847,6 +1956,81 @@ public class GameUIController : MonoBehaviour
         if (muteButton != null)
         {
             SetButtonText(muteButton, audioMuted ? "Unmute Audio" : "Mute Audio");
+        }
+
+        RefreshAccountControls();
+    }
+
+    private string GetAccountStatus()
+    {
+        return accountService == null
+            ? "Account service is unavailable."
+            : accountService.AccountStatus;
+    }
+
+    private void OnAccountRequestCompleted(bool success, string message)
+    {
+        if (accountStatusText != null)
+        {
+            accountStatusText.text = GetAccountStatus();
+        }
+
+        ShowStatusMessage(message);
+        RefreshAccountControls();
+    }
+
+    private void RefreshAccountControls()
+    {
+        if (accountService == null)
+        {
+            return;
+        }
+
+        if (accountStatusText != null)
+        {
+            accountStatusText.text = accountService.AccountStatus;
+        }
+
+        bool signedIn = accountService.IsSignedIn;
+        bool ready = signedIn && !accountService.IsBusy;
+        if (signInSteamButton != null)
+        {
+            signInSteamButton.interactable = !signedIn && !accountService.IsBusy;
+        }
+
+        if (signInGoogleButton != null)
+        {
+            signInGoogleButton.interactable = !signedIn && !accountService.IsBusy;
+        }
+
+        if (signOutButton != null)
+        {
+            signOutButton.interactable = signedIn && !accountService.IsBusy;
+        }
+
+        if (linkSteamButton != null)
+        {
+            linkSteamButton.interactable = ready;
+        }
+
+        if (linkGoogleButton != null)
+        {
+            linkGoogleButton.interactable = ready;
+        }
+
+        if (refreshCloudButton != null)
+        {
+            refreshCloudButton.interactable = ready;
+        }
+
+        if (loadCloudButton != null)
+        {
+            loadCloudButton.interactable = ready && accountService.HasCloudSave;
+        }
+
+        if (uploadCloudButton != null)
+        {
+            uploadCloudButton.interactable = ready;
         }
     }
 
