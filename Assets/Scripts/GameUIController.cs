@@ -2237,19 +2237,44 @@ public class GameUIController : MonoBehaviour
     private static string FormatCompact(decimal value)
     {
         decimal absolute = Math.Abs(value);
+        if (absolute >= 1000000000000000000000000000m)
+        {
+            return FormatScaled(value, 1000000000000000000000000000m, "Oc");
+        }
+
+        if (absolute >= 1000000000000000000000000m)
+        {
+            return FormatScaled(value, 1000000000000000000000000m, "Sp");
+        }
+
+        if (absolute >= 1000000000000000000000m)
+        {
+            return FormatScaled(value, 1000000000000000000000m, "Sx");
+        }
+
+        if (absolute >= 1000000000000000000m)
+        {
+            return FormatScaled(value, 1000000000000000000m, "Qi");
+        }
+
+        if (absolute >= 1000000000000000m)
+        {
+            return FormatScaled(value, 1000000000000000m, "Qa");
+        }
+
         if (absolute >= 1000000000000m)
         {
-            return (value / 1000000000000m).ToString("0.##", CultureInfo.InvariantCulture) + "T";
+            return FormatScaled(value, 1000000000000m, "T");
         }
 
         if (absolute >= 1000000000m)
         {
-            return (value / 1000000000m).ToString("0.##", CultureInfo.InvariantCulture) + "B";
+            return FormatScaled(value, 1000000000m, "B");
         }
 
         if (absolute >= 1000000m)
         {
-            return (value / 1000000m).ToString("0.##", CultureInfo.InvariantCulture) + "M";
+            return FormatScaled(value, 1000000m, "M");
         }
 
         if (absolute >= 1000m)
@@ -2258,6 +2283,11 @@ public class GameUIController : MonoBehaviour
         }
 
         return value.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    private static string FormatScaled(decimal value, decimal scale, string suffix)
+    {
+        return (value / scale).ToString("0.00", CultureInfo.InvariantCulture) + suffix;
     }
 
     private static string FormatDuration(decimal seconds)
