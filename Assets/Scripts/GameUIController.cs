@@ -1188,15 +1188,26 @@ public class GameUIController : MonoBehaviour
             researchRefreshActions.Add(delegate
             {
                 int level = Game.permanent_research.GetLevel(type);
+                int nextLevel = level + 1;
+                int unlockedLevelCap = AcademyResearch.GetUnlockedLevelCap(Game.current_essence_tier);
                 long cost = Game.permanent_research.GetNextLevelCost(type);
                 detail.text = GetResearchDescription(type)
                     + "  |  Level " + level + " / " + AcademyResearch.MaximumLevel;
+                if (level < AcademyResearch.MaximumLevel && nextLevel > unlockedLevelCap)
+                {
+                    detail.text += "  |  Next level unlocks at Realm "
+                        + AcademyResearch.GetRealmRequiredForLevel(nextLevel);
+                }
+
                 SetButtonText(
                     purchaseButton,
                     level >= AcademyResearch.MaximumLevel
                         ? "Maximum level"
-                        : "Research  " + cost + " Awakening Sigils");
+                        : nextLevel > unlockedLevelCap
+                            ? "Unlocks at Realm " + AcademyResearch.GetRealmRequiredForLevel(nextLevel)
+                            : "Research  " + cost + " Awakening Sigils");
                 purchaseButton.interactable = level < AcademyResearch.MaximumLevel
+                    && nextLevel <= unlockedLevelCap
                     && Game.awakening_sigil_count >= cost;
             });
     }

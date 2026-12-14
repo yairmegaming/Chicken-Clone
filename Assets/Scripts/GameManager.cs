@@ -334,6 +334,12 @@ public class GameManager
             return UpgradePurchaseResult.MaxLevelReached;
         }
 
+        if (permanentResearch.GetLevel(type)
+            >= AcademyResearch.GetUnlockedLevelCap(current_essence_tier))
+        {
+            return UpgradePurchaseResult.TierLocked;
+        }
+
         if (awakeningSigilCount < cost)
         {
             return UpgradePurchaseResult.InsufficientFunds;

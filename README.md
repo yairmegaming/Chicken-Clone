@@ -28,7 +28,9 @@ use upgrades, Spirit Halls, couriers, essence tiers, ascension, research, trials
 - Reaching the Academy Value requirement lets you sell the current academy and advance to the next essence tier.
   At tier 4, ascend to reset to tier 1 and earn one Awakening Sigil per million lifetime earnings since the previous
   ascension. Each Sigil doubles earnings; spend Sigils on permanent research instead of keeping them for that
-  multiplier. Each research branch costs 1, 2, 3, 4, then 5 Sigils per level, and research persists through resets.
+  multiplier. Each research branch has 65 levels, with five more levels unlocking at each realm from realm 4 through
+  realm 16. The first level costs 352 Sigils; prices grow by about 13.81% per level, so maxing a branch costs about
+  11.54 million Sigils (roughly one minute at the realm-17 baseline). Research persists through resets.
 - Solo ten-minute trials award Academy Marks. From essence tier 3, five housed spirits can go on a ten-minute
   expedition for Resonance Shards; spend both reward types to craft permanent relics. One-time milestones also award
   Academy Marks.

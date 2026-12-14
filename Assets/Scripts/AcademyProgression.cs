@@ -33,7 +33,11 @@ public enum AcademyRelicType
 /// <summary>Permanent research purchased with Awakening Sigils.</summary>
 public class AcademyResearch
 {
-    public const int MaximumLevel = 5;
+    public const int MaximumLevel = 65;
+    public const int LevelsUnlockedPerRealm = 5;
+    public const int FirstUnlockRealm = 4;
+    public const long FirstLevelCost = 352L;
+    public const decimal LevelCostGrowth = 1.1381m;
 
     public int spirit_attunement_level { get; private set; }
     public int essence_alchemy_level { get; private set; }
@@ -72,7 +76,34 @@ public class AcademyResearch
     public long GetNextLevelCost(AcademyResearchType type)
     {
         int level = GetLevel(type);
-        return level >= MaximumLevel ? 0L : level + 1L;
+        if (level >= MaximumLevel)
+        {
+            return 0L;
+        }
+
+        long cost = FirstLevelCost;
+        for (int purchasedLevel = 0; purchasedLevel < level; purchasedLevel++)
+        {
+            cost = decimal.ToInt64(decimal.Ceiling(cost * LevelCostGrowth));
+        }
+
+        return cost;
+    }
+
+    public static int GetUnlockedLevelCap(int essenceTier)
+    {
+        int unlockedLevels = (essenceTier - FirstUnlockRealm + 1) * LevelsUnlockedPerRealm;
+        return Math.Max(0, Math.Min(MaximumLevel, unlockedLevels));
+    }
+
+    public static int GetRealmRequiredForLevel(int level)
+    {
+        if (level < 1 || level > MaximumLevel)
+        {
+            throw new ArgumentOutOfRangeException("level");
+        }
+
+        return FirstUnlockRealm + (level - 1) / LevelsUnlockedPerRealm;
     }
 
     internal void Purchase(AcademyResearchType type)
