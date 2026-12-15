@@ -22,7 +22,8 @@ PluginImporter:
     Editor:
       enabled: 1
       settings:
-        DefaultValueInitialized: true
+        CPU: AnyCPU
+        OS: OSX
     WindowsStoreApps:
       enabled: 0
       settings:

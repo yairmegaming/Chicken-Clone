@@ -26,7 +26,6 @@ namespace GooglePlayGames.Editor
     using UnityEngine.Networking;
 #endif
 
-    [System.Obsolete("GPGSProjectSettings is deprecated. Settings are read/written directly to PlayGamesSettings.")]
     public class GPGSProjectSettings
     {
         private static GPGSProjectSettings sInstance = null;
