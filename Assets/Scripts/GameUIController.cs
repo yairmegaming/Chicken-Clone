@@ -201,11 +201,11 @@ public partial class GameUIController : MonoBehaviour
         switch (type)
         {
             case AcademyRelicType.EssenceLens:
-                return "Permanent +10% Spirit Essence value.";
+                return "+10% Spirit Essence value per tier, compounded.";
             case AcademyRelicType.CourierWayfinder:
-                return "Permanent +10% courier trips per minute.";
+                return "+10% courier trips per minute per tier, compounded.";
             case AcademyRelicType.SummoningBell:
-                return "Permanent +10% summoning energy recovery.";
+                return "+10% summoning energy recovery per tier, compounded.";
             default:
                 return string.Empty;
         }
@@ -1263,7 +1263,7 @@ public partial class GameUIController : MonoBehaviour
                 16,
                 MutedTextColor,
                 TextAnchor.MiddleLeft,
-                34f);
+                72f);
             Button craftButton = CreateButton(
                 card.transform,
                 title + " Craft",
@@ -1274,13 +1274,19 @@ public partial class GameUIController : MonoBehaviour
 
             expeditionRefreshActions.Add(delegate
             {
-                bool crafted = Game.IsRelicCrafted(type);
-                detail.text = GetRelicDescription(type)
-                    + "  |  Cost: " + Game.GetRelicMarkCost(type) + " Academy Marks, "
-                    + Game.GetRelicShardCost(type) + " Resonance Shards";
-                SetButtonText(craftButton, crafted ? "Crafted"
-                    : Game.is_trial_academy ? "Crafting locked during trial" : "Craft Relic");
-                craftButton.interactable = !Game.is_trial_academy && !crafted
+                int tier = Game.GetRelicTier(type);
+                int nextTier = tier + 1;
+                bool maxed = tier >= AcademyRelics.MaximumTier;
+                bool locked = nextTier > Game.maximum_essence_tier_reached;
+                detail.text = GetRelicDescription(type) + "\nTier " + tier + " / "
+                    + AcademyRelics.MaximumTier + "  |  Current: "
+                    + FormatNumber(Game.GetRelicMultiplier(type)) + "x"
+                    + (maxed ? string.Empty : "  |  Next: " + Game.GetRelicMarkCost(type)
+                        + " Marks, " + Game.GetRelicShardCost(type) + " Shards");
+                SetButtonText(craftButton, Game.is_trial_academy ? "Crafting locked during trial"
+                    : maxed ? "Maximum tier"
+                    : locked ? "Unlocks at Realm " + nextTier : "Craft Tier " + nextTier);
+                craftButton.interactable = !Game.is_trial_academy && !maxed && !locked
                     && Game.academy_marks >= Game.GetRelicMarkCost(type)
                     && Game.resonance_shards >= Game.GetRelicShardCost(type);
             });

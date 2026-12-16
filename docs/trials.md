@@ -22,7 +22,7 @@ continues producing in the background. Use **Open Trial Academy** and **Return t
 in Settings to switch views. The header shows sold essence, the next unclaimed goal, and remaining
 time.
 
-Each attempt snapshots the main academy's held Sigils, permanent research, and crafted relics.
+Each attempt snapshots the main academy's held Sigils, permanent research, and crafted relic tiers.
 Changes to those on the main academy after starting do not affect that attempt. Money, spirits,
 halls, couriers, and normal upgrades belong to the separate trial academy. Research purchases,
 relic crafting, realm advancement, and ascension are unavailable there. Expeditions can run in

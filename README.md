@@ -32,8 +32,8 @@ use upgrades, Spirit Halls, couriers, essence tiers, ascension, research, trials
   realm 16. The first level costs 352 Sigils; prices grow by about 13.81% per level, so maxing a branch costs about
   11.54 million Sigils (roughly one minute at the realm-17 baseline). Research persists through resets.
 - Monthly trials award Awakening Sigils, Resonance Shards, and Academy Marks. From essence tier 3, five housed spirits
-  can go on a ten-minute expedition for Resonance Shards; spend Shards and Marks to craft permanent relics.
-  One-time milestones also award Academy Marks.
+  can go on a ten-minute expedition for Resonance Shards; spend Shards and Marks to craft permanent relic tiers.
+  One-time realm milestones award Marks, Shards, and occasional Sigils across all 17 realms.
 - Progress saves automatically and on pause/quit. Up to 24 hours of offline progress is simulated on return.
   The local save and audio preferences are stored with Unity PlayerPrefs.
 

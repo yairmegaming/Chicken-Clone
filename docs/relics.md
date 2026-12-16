@@ -1,22 +1,39 @@
 # Relics
 
-Craft relics on the **Expeditions** tab using Academy Marks and Resonance Shards. Each relic can
-be crafted once and permanently multiplies its stat:
+Craft relic tiers on the **Expeditions** tab with Academy Marks and Resonance Shards. The three
+relics each have 17 permanent, sequential tiers. Tier `n` unlocks after the main academy has
+reached realm `n` at least once; ascension does not remove that unlock.
 
-| Relic | Marks | Shards | Effect |
-| --- | ---: | ---: | --- |
-| Essence Lens | 2 | 5 | +10% essence sale value |
-| Courier Wayfinder | 3 | 10 | +10% courier trips per minute |
-| Summoning Bell | 4 | 15 | +10% summoning-energy recovery |
+| Relic | Tier 1 cost | Effect per tier |
+| --- | --- | --- |
+| Essence Lens | 2 Marks, 5 Shards | +10% essence sale value |
+| Courier Wayfinder | 3 Marks, 10 Shards | +10% courier trips per minute |
+| Summoning Bell | 4 Marks, 15 Shards | +10% summoning-energy recovery |
 
-Crafted relics survive realm advancement and ascension. Marks come from one-time academy
-[milestones](milestones.md) and trial rewards; Shards come from
-[expeditions](expeditions.md) and trial rewards.
+Each tier is crafted once. Its +10% multiplies the preceding tiers: the total multiplier at tier
+`n` is `1.1^n`. For example, tiers 1 and 2 give `1.1 * 1.1 = 1.21x`, or +21%, not +20%. At tier 17
+the multiplier is approximately 5.05x.
 
-An attempt snapshots relics owned by the main academy when it starts; later crafting does not change
-that attempt. Relics cannot be crafted inside a trial academy.
+## Costs and balance
+
+For each relic's tier `n`, its Mark cost is its tier-1 Mark cost plus `floor((n - 1) / 4)`.
+Its Shard cost is its tier-1 Shard cost plus `5 * (n - 1)`. For example, a tier-5 Essence Lens
+costs 3 Marks and 25 Shards; a tier-17 Summoning Bell costs 8 Marks and 95 Shards.
+
+Crafting all 17 tiers of all three relics costs 237 Marks and 2,550 Shards. The new realm milestones
+award 306 Marks and 765 Shards in total, before legacy milestones and trial rewards. More Shards
+can be earned from [expeditions](expeditions.md) and [trials](trials.md). These numbers are initial
+balance values and can be tuned in [AcademyProgression.cs](../Assets/Scripts/AcademyProgression.cs).
+
+## Saves and trials
+
+Previously crafted relics become tier 1 without charging again. Relics and their realm unlocks
+persist through realm advancement and ascension. A trial snapshots the main academy's relic tiers
+when the attempt starts; later crafting does not change it, and crafting is unavailable inside
+the trial.
 
 ## Relevant code
 
-- [GameManager.cs](../Assets/Scripts/GameManager.cs): costs, crafting, and effects.
-- [AcademyProgression.cs](../Assets/Scripts/AcademyProgression.cs): relic types and saved data.
+- [AcademyProgression.cs](../Assets/Scripts/AcademyProgression.cs): tier costs and multipliers.
+- [GameManager.cs](../Assets/Scripts/GameManager.cs): crafting, effects, and save migration.
+- [GameUIController.cs](../Assets/Scripts/GameUIController.cs): crafting controls.

@@ -57,6 +57,8 @@ public class GameManager
     private readonly AcademyResearch permanentResearch = new AcademyResearch();
     private int craftedRelicsMask;
     private int claimedMilestonesMask;
+    private int claimedRealmMilestonesMask;
+    private readonly int[] relicTiers = new int[3];
     private readonly bool isTrialAcademy;
     private bool expeditionActive;
     private int expeditionSpiritCount;
@@ -95,8 +97,9 @@ public class GameManager
     public AcademyTrials trials { get; private set; }
     public bool is_trial_academy { get { return isTrialAcademy; } }
     public int crafted_relics_mask { get { return craftedRelicsMask; } }
-    public int completed_milestones { get { return CountSetBits(claimedMilestonesMask); } }
-    public int total_milestones { get { return 5; } }
+    public int completed_milestones { get { return CountSetBits(claimedRealmMilestonesMask); } }
+    public int total_milestones { get { return Essence.MaximumTier; } }
+    public int completed_legacy_milestones { get { return CountSetBits(claimedMilestonesMask); } }
 
     public GameManager() : this(true)
     {
@@ -116,6 +119,7 @@ public class GameManager
         if (enableTrials)
         {
             trials = new AcademyTrials(this);
+            UpdateRealmMilestones();
         }
     }
 
@@ -124,6 +128,7 @@ public class GameManager
         GameManager trial = new GameManager(false);
         trial.awakeningSigilCount = awakeningSigilCount;
         trial.craftedRelicsMask = craftedRelicsMask;
+        Array.Copy(relicTiers, trial.relicTiers, relicTiers.Length);
         trial.permanentResearch.RestoreLevels(
             permanentResearch.spirit_attunement_level,
             permanentResearch.essence_alchemy_level,
@@ -159,7 +164,7 @@ public class GameManager
 
     public decimal GetEssenceValueMultiplier()
     {
-        decimal relicMultiplier = HasRelic(AcademyRelicType.EssenceLens) ? 1.10m : 1m;
+        decimal relicMultiplier = GetRelicMultiplier(AcademyRelicType.EssenceLens);
         return upgrades.GetCombinedMultiplier(UpgradeType.EssenceValue)
             * permanentResearch.essence_value_multiplier
             * essenceTemplate.essence_value_multiplier
@@ -238,6 +243,7 @@ public class GameManager
         ResetAcademy(nextEssenceTier, false);
         maximumEssenceTierReached = Math.Max(maximumEssenceTierReached, nextEssenceTier);
         UpdateMilestones();
+        UpdateRealmMilestones();
         return EssenceTierUpgradeResult.Upgraded;
     }
 
@@ -296,7 +302,7 @@ public class GameManager
     {
         decimal totalRecoveryPercentage = BaseSummoningRecoveryPercentPerMinute
             + upgrades.GetSummoningRecoveryBonusPercentagePerMinute();
-        decimal relicMultiplier = HasRelic(AcademyRelicType.SummoningBell) ? 1.10m : 1m;
+        decimal relicMultiplier = GetRelicMultiplier(AcademyRelicType.SummoningBell);
         return BaseSummoningCapacity
             * totalRecoveryPercentage / 100m
             * essenceTemplate.summoning_recovery_multiplier
@@ -305,7 +311,7 @@ public class GameManager
 
     public decimal GetCourierSpeedMultiplier()
     {
-        decimal relicMultiplier = HasRelic(AcademyRelicType.CourierWayfinder) ? 1.10m : 1m;
+        decimal relicMultiplier = GetRelicMultiplier(AcademyRelicType.CourierWayfinder);
         return upgrades.GetCombinedMultiplier(UpgradeType.CourierSpeed)
             * permanentResearch.courier_trip_multiplier
             * essenceTemplate.courier_trip_multiplier
@@ -406,9 +412,15 @@ public class GameManager
             throw new ArgumentOutOfRangeException("type");
         }
 
-        if (HasRelic(type))
+        int nextTier = GetRelicTier(type) + 1;
+        if (nextTier > AcademyRelics.MaximumTier)
         {
             return UpgradePurchaseResult.MaxLevelReached;
+        }
+
+        if (nextTier > maximumEssenceTierReached)
+        {
+            return UpgradePurchaseResult.TierLocked;
         }
 
         long markCost = GetRelicMarkCost(type);
@@ -420,6 +432,7 @@ public class GameManager
 
         academyMarks -= markCost;
         resonanceShards -= shardCost;
+        relicTiers[(int)type] = nextTier;
         craftedRelicsMask |= 1 << (int)type;
         return UpgradePurchaseResult.Purchased;
     }
@@ -691,42 +704,44 @@ public class GameManager
 
     public long GetRelicMarkCost(AcademyRelicType type)
     {
-        switch (type)
-        {
-            case AcademyRelicType.EssenceLens:
-                return 2L;
-            case AcademyRelicType.CourierWayfinder:
-                return 3L;
-            case AcademyRelicType.SummoningBell:
-                return 4L;
-            default:
-                throw new ArgumentOutOfRangeException("type");
-        }
+        int nextTier = GetRelicTier(type) + 1;
+        return nextTier > AcademyRelics.MaximumTier ? 0L : AcademyRelics.GetMarkCost(type, nextTier);
     }
 
     public long GetRelicShardCost(AcademyRelicType type)
     {
-        switch (type)
-        {
-            case AcademyRelicType.EssenceLens:
-                return 5L;
-            case AcademyRelicType.CourierWayfinder:
-                return 10L;
-            case AcademyRelicType.SummoningBell:
-                return 15L;
-            default:
-                throw new ArgumentOutOfRangeException("type");
-        }
+        int nextTier = GetRelicTier(type) + 1;
+        return nextTier > AcademyRelics.MaximumTier ? 0L : AcademyRelics.GetShardCost(type, nextTier);
     }
 
     public bool IsRelicCrafted(AcademyRelicType type)
+    {
+        return GetRelicTier(type) > 0;
+    }
+
+    public int GetRelicTier(AcademyRelicType type)
     {
         if (!Enum.IsDefined(typeof(AcademyRelicType), type))
         {
             throw new ArgumentOutOfRangeException("type");
         }
 
-        return HasRelic(type);
+        return relicTiers[(int)type];
+    }
+
+    public decimal GetRelicMultiplier(AcademyRelicType type)
+    {
+        return AcademyRelics.GetMultiplier(GetRelicTier(type));
+    }
+
+    public bool IsRealmMilestoneClaimed(int realm)
+    {
+        if (realm < 1 || realm > Essence.MaximumTier)
+        {
+            throw new ArgumentOutOfRangeException("realm");
+        }
+
+        return (claimedRealmMilestonesMask & (1 << (realm - 1))) != 0;
     }
 
     public AcademySaveData CaptureSaveData()
@@ -757,6 +772,11 @@ public class GameManager
             resonance_shards = resonanceShards,
             crafted_relics = craftedRelicsMask,
             claimed_milestones = claimedMilestonesMask,
+            claimed_realm_milestones = claimedRealmMilestonesMask,
+            relic_data_version = 1,
+            essence_lens_tier = relicTiers[(int)AcademyRelicType.EssenceLens],
+            courier_wayfinder_tier = relicTiers[(int)AcademyRelicType.CourierWayfinder],
+            summoning_bell_tier = relicTiers[(int)AcademyRelicType.SummoningBell],
             active_trial_type = -1,
             trial_state = (int)AcademyTrialState.NotStarted,
             trial_progress = "0",
@@ -861,6 +881,9 @@ public class GameManager
             || data.lifetime_ascensions < 0 || data.academy_marks < 0 || data.resonance_shards < 0
             || data.crafted_relics < 0 || data.crafted_relics > 7
             || data.claimed_milestones < 0 || data.claimed_milestones > 31
+            || data.claimed_realm_milestones < 0
+            || data.claimed_realm_milestones >= (1 << Essence.MaximumTier)
+            || data.relic_data_version < 0 || data.relic_data_version > 1
             || data.spirit_generation_level < 0 || data.spirit_generation_level > AcademyResearch.MaximumLevel
             || data.essence_alchemy_level < 0 || data.essence_alchemy_level > AcademyResearch.MaximumLevel
             || data.courier_routing_level < 0 || data.courier_routing_level > AcademyResearch.MaximumLevel
@@ -880,6 +903,40 @@ public class GameManager
         {
             error = "Save data failed validation.";
             return false;
+        }
+
+        int reachableRealmMask = (1 << data.maximum_essence_tier_reached) - 1;
+        if ((data.claimed_realm_milestones & ~reachableRealmMask) != 0
+            || (isTrialAcademy && data.claimed_realm_milestones != 0))
+        {
+            error = "Save data contains invalid realm milestones.";
+            return false;
+        }
+
+        int[] restoredRelicTiers = new int[relicTiers.Length];
+        if (data.relic_data_version == 0)
+        {
+            for (int index = 0; index < restoredRelicTiers.Length; index++)
+            {
+                restoredRelicTiers[index] = (data.crafted_relics & (1 << index)) != 0 ? 1 : 0;
+            }
+        }
+        else
+        {
+            restoredRelicTiers[(int)AcademyRelicType.EssenceLens] = data.essence_lens_tier;
+            restoredRelicTiers[(int)AcademyRelicType.CourierWayfinder] = data.courier_wayfinder_tier;
+            restoredRelicTiers[(int)AcademyRelicType.SummoningBell] = data.summoning_bell_tier;
+            for (int index = 0; index < restoredRelicTiers.Length; index++)
+            {
+                int tier = restoredRelicTiers[index];
+                if (tier < 0 || tier > AcademyRelics.MaximumTier
+                    || (tier > 0) != ((data.crafted_relics & (1 << index)) != 0)
+                    || (!isTrialAcademy && tier > data.maximum_essence_tier_reached))
+                {
+                    error = "Save data contains invalid relic tiers.";
+                    return false;
+                }
+            }
         }
 
         if (data.saved_at_utc_ticks <= 0 || data.saved_at_utc_ticks > DateTime.MaxValue.Ticks)
@@ -1063,6 +1120,8 @@ public class GameManager
         resonanceShards = data.resonance_shards;
         craftedRelicsMask = data.crafted_relics;
         claimedMilestonesMask = data.claimed_milestones;
+        claimedRealmMilestonesMask = data.claimed_realm_milestones;
+        Array.Copy(restoredRelicTiers, relicTiers, relicTiers.Length);
         expeditionActive = expeditionIsActive;
         expeditionSpiritCount = data.expedition_spirit_count;
         expeditionSecondsRemaining = savedExpeditionTimer;
@@ -1088,6 +1147,7 @@ public class GameManager
         }
         summonButtonHeld = false;
         availableSummoningEnergy = Math.Min(availableSummoningEnergy, GetMaximumSummoningEnergy());
+        UpdateRealmMilestones();
         return true;
     }
 
@@ -1575,6 +1635,28 @@ public class GameManager
             AwardMilestone(4, lifetimeAscensions >= 1);
         }
 
+    private void UpdateRealmMilestones()
+    {
+        if (isTrialAcademy)
+        {
+            return;
+        }
+
+        for (int realm = 1; realm <= maximumEssenceTierReached; realm++)
+        {
+            int bit = 1 << (realm - 1);
+            if ((claimedRealmMilestonesMask & bit) != 0)
+            {
+                continue;
+            }
+
+            claimedRealmMilestonesMask |= bit;
+            academyMarks = AddSaturating(academyMarks, AcademyRealmMilestones.GetMarkReward(realm));
+            resonanceShards = AddSaturating(resonanceShards, AcademyRealmMilestones.GetShardReward(realm));
+            awakeningSigilCount = AddSaturating(awakeningSigilCount, AcademyRealmMilestones.GetSigilReward(realm));
+        }
+    }
+
     private void AwardMilestone(int index, bool achieved)
         {
             int milestoneBit = 1 << index;
@@ -1636,11 +1718,6 @@ public class GameManager
         }
 
         return cost;
-    }
-
-    private bool HasRelic(AcademyRelicType type)
-    {
-        return (craftedRelicsMask & (1 << (int)type)) != 0;
     }
 
     private static int CountSetBits(int value)

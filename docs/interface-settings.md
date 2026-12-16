@@ -6,7 +6,8 @@ Essence / Ascension, Research, Trials, Expeditions, and Settings.
 
 The Academy page includes the route preview, summoning control, production, delivery, and income
 information. A header progress bar displays the active trial's sold essence, next unclaimed goal,
-and time remaining. The Trials page summarizes academy milestones and links to trial selection.
+and time remaining. The Trials page lists realm milestones and links to trial selection; the
+Expeditions page provides permanent relic-tier crafting.
 
 ## Settings
 

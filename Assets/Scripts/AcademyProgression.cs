@@ -15,6 +15,87 @@ public enum AcademyRelicType
     SummoningBell
 }
 
+public static class AcademyRealmMilestones
+{
+    public static long GetMarkReward(int realm)
+    {
+        ValidateRealm(realm);
+        return 2L * realm;
+    }
+
+    public static long GetShardReward(int realm)
+    {
+        ValidateRealm(realm);
+        return 5L * realm;
+    }
+
+    public static long GetSigilReward(int realm)
+    {
+        ValidateRealm(realm);
+        return realm % 4 == 0 ? 1L : 0L;
+    }
+
+    private static void ValidateRealm(int realm)
+    {
+        if (realm < 1 || realm > Essence.MaximumTier)
+        {
+            throw new ArgumentOutOfRangeException("realm");
+        }
+    }
+}
+
+public static class AcademyRelics
+{
+    public const int MaximumTier = Essence.MaximumTier;
+
+    public static decimal GetMultiplier(int tier)
+    {
+        if (tier < 0 || tier > MaximumTier)
+        {
+            throw new ArgumentOutOfRangeException("tier");
+        }
+
+        decimal multiplier = 1m;
+        for (int level = 0; level < tier; level++)
+        {
+            multiplier *= 1.10m;
+        }
+
+        return multiplier;
+    }
+
+    public static long GetMarkCost(AcademyRelicType type, int tier)
+    {
+        ValidateTier(tier);
+        return GetBaseMarkCost(type) + (tier - 1) / 4;
+    }
+
+    public static long GetShardCost(AcademyRelicType type, int tier)
+    {
+        ValidateTier(tier);
+        return GetBaseMarkCost(type) * 5L - 5L + 5L * (tier - 1);
+    }
+
+    private static long GetBaseMarkCost(AcademyRelicType type)
+    {
+        switch (type)
+        {
+            case AcademyRelicType.EssenceLens: return 2L;
+            case AcademyRelicType.CourierWayfinder: return 3L;
+            case AcademyRelicType.SummoningBell: return 4L;
+            default: throw new ArgumentOutOfRangeException("type");
+        }
+    }
+
+    private static void ValidateTier(int tier)
+    {
+        if (tier < 1 || tier > MaximumTier)
+        {
+            throw new ArgumentOutOfRangeException("tier");
+        }
+    }
+}
+
 /// <summary>Permanent research purchased with Awakening Sigils.</summary>
 public class AcademyResearch
 {
@@ -155,6 +236,11 @@ public class AcademySaveData
     public long resonance_shards;
     public int crafted_relics;
     public int claimed_milestones;
+    public int claimed_realm_milestones;
+    public int relic_data_version;
+    public int essence_lens_tier;
+    public int courier_wayfinder_tier;
+    public int summoning_bell_tier;
     public int active_trial_type = -1;
     public int trial_state;
     public string trial_progress;

@@ -49,14 +49,31 @@ public partial class GameUIController
         CreateButton(trialContent, "Choose Trials", "Choose Trials in Settings",
             delegate { ShowPage("Settings"); }, AccentColor, 54f);
         Text milestoneText = CreateTextElement(trialContent, "Academy Milestones", string.Empty,
-            17, MutedTextColor, TextAnchor.MiddleLeft, 70f);
+            17, MutedTextColor, TextAnchor.MiddleLeft, 100f);
         trialRefreshActions.Add(delegate
         {
             GameManager main = gameManagerBehaviour.main_game_manager;
-            milestoneText.text = "Milestones earned: " + main.completed_milestones + " / " + main.total_milestones
+            milestoneText.text = "Realm milestones: " + main.completed_milestones + " / " + main.total_milestones
                 + "  |  Academy Marks: " + main.academy_marks
-                + "\nSummon 10 / 100 spirits, deliver 1,000 essence, reach tier 5, ascend once.";
+                + "\nLegacy milestones: " + main.completed_legacy_milestones
+                + " / 5 - summon 10 / 100 spirits, deliver 1,000 essence, reach realm 5, ascend once.";
         });
+        for (int realm = 1; realm <= Essence.MaximumTier; realm++)
+        {
+            int milestoneRealm = realm;
+            Text detail = CreateTextElement(trialContent, "Realm " + realm + " Milestone", string.Empty,
+                16, MutedTextColor, TextAnchor.MiddleLeft, 46f);
+            trialRefreshActions.Add(delegate
+            {
+                GameManager main = gameManagerBehaviour.main_game_manager;
+                long sigils = AcademyRealmMilestones.GetSigilReward(milestoneRealm);
+                detail.text = "Reach Realm " + milestoneRealm
+                    + "  |  " + AcademyRealmMilestones.GetMarkReward(milestoneRealm) + " Marks, "
+                    + AcademyRealmMilestones.GetShardReward(milestoneRealm) + " Shards"
+                    + (sigils > 0 ? ", " + sigils + " Sigil" : string.Empty)
+                    + "  |  " + (main.IsRealmMilestoneClaimed(milestoneRealm) ? "Earned" : "Locked");
+            });
+        }
     }
 
     private void BuildTrialSettings(Transform parent)
