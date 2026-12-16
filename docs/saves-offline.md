@@ -1,7 +1,8 @@
 # Saving and offline progress
 
 The game stores a JSON academy save in Unity PlayerPrefs under `SpiritAcademy.Save.v1`. It saves
-every 15 seconds and when the application pauses or quits. Audio preferences use PlayerPrefs
+every 15 seconds by default and when the application pauses or quits. The autosave interval is
+editable in the [Inspector](interface-settings.md). Audio preferences use PlayerPrefs
 separately. PlayerPrefs storage location depends on the platform and Unity environment.
 
 The save includes academy state, lifetime statistics, currencies, permanent research, relics,
@@ -10,7 +11,8 @@ part of the academy save. [Cloud saving](accounts-cloud.md) is a separate, expli
 
 ## Returning after time away
 
-On successful load, the main academy simulates up to 24 hours of elapsed UTC time. Simulation
+On successful load, the main academy simulates up to 24 hours of elapsed UTC time by default; the
+limit is editable in the Inspector. Simulation
 accounts for spirit arrivals, expedition completion, energy recovery, and passive essence sales.
 It does not automatically summon spirits or buy upgrades. A welcome-back message reports earnings
 when positive elapsed time is simulated.
@@ -29,4 +31,4 @@ before investigating a load failure. A cloud save is not automatically substitut
 
 - [AcademySaveSystem.cs](../Assets/Scripts/AcademySaveSystem.cs): serialization, validation, and offline cap.
 - [GameManagerBehaviour.cs](../Assets/Scripts/GameManagerBehaviour.cs): autosave and application lifecycle.
-- [GameManager.cs](../Assets/Scripts/GameManager.cs): saved state and offline simulation.
+- [GameManager.Persistence.cs](../Assets/Scripts/GameManager.Persistence.cs): saved state and offline simulation.

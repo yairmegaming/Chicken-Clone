@@ -19,6 +19,9 @@ use upgrades, Spirit Halls, couriers, essence tiers, ascension, research, trials
 
 ## Gameplay loop
 
+The values below are defaults; selected balance settings can be changed on the scene's
+`GameManagerBehaviour` as described in the [Inspector guide](docs/interface-settings.md).
+
 - Spirits generate the current tier's essence; courier throughput is payload per trip multiplied by trips per minute.
 - Buy tiered upgrades, Spirit Halls, and couriers to improve production and delivery. Percentage upgrades compound,
   while the separate multiplier track applies its own x multiplier. New upgrade tiers unlock when 75% of the offers
@@ -63,6 +66,10 @@ Each guide describes the current implementation and links to the relevant source
 - `Packages/manifest.json` — Unity modules and Steamworks.NET dependency.
 - `Assets/GooglePlayGames/` — Google Play Games Services Unity plugin.
 - `ProjectSettings/` — editor version and build scene configuration.
+
+`GameManagerBehaviour` coordinates the runtime simulation. Feature-specific model and UI logic
+is grouped into `GameManager.<Feature>.cs` and `GameUIController.<Feature>.cs` partial scripts;
+their shared state and processing remain in `GameManager.cs` and `GameUIController.cs`.
 
 ## GitHub
 

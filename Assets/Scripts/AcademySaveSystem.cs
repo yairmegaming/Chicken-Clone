@@ -81,7 +81,7 @@ public static class AcademySaveSystem
             return false;
         }
 
-        GameManager validator = new GameManager();
+        GameManager validator = new GameManager(game.balance);
         if (!validator.TryRestoreSaveData(data, out error))
         {
             return false;
@@ -106,7 +106,7 @@ public static class AcademySaveSystem
         TimeSpan elapsed = DateTime.UtcNow - savedAt;
         if (elapsed.TotalSeconds > 0d)
         {
-            offlineSeconds = Math.Min((decimal)elapsed.TotalSeconds, MaximumOfflineSeconds);
+            offlineSeconds = Math.Min((decimal)elapsed.TotalSeconds, game.balance.saving.maximumOfflineSeconds);
             offlineEarnings = game.SimulateOfflineProgress(offlineSeconds);
         }
 

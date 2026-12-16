@@ -11,8 +11,9 @@ Academy Value = current academy spending
 ```
 
 Permanent value includes ordinary value multipliers and held Sigils, but not temporary Transit
-Resonance. The tier-1-to-2 requirement is 10,000 Academy Value; each subsequent requirement is
-five times the preceding one. Tier 17 is the maximum.
+Resonance. By default, the tier-1-to-2 requirement is 10,000 Academy Value; each subsequent
+requirement is five times the preceding one. Both are editable in the [Inspector](interface-settings.md).
+Tier 17 is the maximum.
 
 Advancement resets money, spirits, halls, couriers, standard upgrades, energy, and any expedition.
 It preserves held Sigils, earnings since ascension, research, relics, Marks, Shards, lifetime
@@ -36,9 +37,10 @@ value by five.
 
 ## Ascension
 
-Ascension unlocks at tier 4 and returns the main academy to tier 1. It awards
+Ascension unlocks at tier 4 and returns the main academy to tier 1. By default it awards
 `floor(gross earnings since last ascension / 1,000,000)` Awakening Sigils, then resets that earnings
-counter. There is no minimum reward, so an eligible ascension can award zero.
+counter. The earnings-per-Sigil threshold is editable in the Inspector. There is no minimum reward,
+so an eligible ascension can award zero.
 
 Held Sigils each double the earnings multiplier. Spending them on research reduces the held-Sigil
 multiplier. Research, crafted relics, Marks, Shards, lifetime statistics, and trial state persist
@@ -46,7 +48,7 @@ through ascension. Realm advancement and ascension are disabled inside trial aca
 
 ## Relevant code
 
-- [GameManager.cs](../Assets/Scripts/GameManager.cs): Academy Value, resets, and Sigils.
+- [GameManager.Realms.cs](../Assets/Scripts/GameManager.Realms.cs): Academy Value, resets, and Sigils.
 - [Essence.cs](../Assets/Scripts/Essence.cs): base values and realm effects.
 
 See [research](research.md) and [trials](trials.md).

@@ -22,7 +22,8 @@ Each standard offer has two independently purchased tracks:
 The percentage and multiplier tracks are multiplied together. Contributions from applicable
 offers in different unlocked tiers multiply together as well.
 
-The starting price for either track in tier `t` is `100 * 5^(t - 1)`. Each percentage-track
+By default, the starting price for either track in tier `t` is `100 * 5^(t - 1)`; the first-tier
+base price is editable in the [Inspector](interface-settings.md). Each percentage-track
 purchase multiplies that track's next price by 1.25; each multiplier-track purchase multiplies
 its next price by 2.5.
 
@@ -38,6 +39,6 @@ are separate permanent systems. Trials have their own ordinary upgrade progress.
 ## Relevant code
 
 - [Upgrades.cs](../Assets/Scripts/Upgrades.cs): offer catalog, prices, effects, and unlock rules.
-- [GameManager.cs](../Assets/Scripts/GameManager.cs): purchases and academy spending.
+- [GameManager.Upgrades.cs](../Assets/Scripts/GameManager.Upgrades.cs): purchases and academy spending.
 
 See [summoning](summoning.md), [couriers](couriers.md), and [research](research.md).

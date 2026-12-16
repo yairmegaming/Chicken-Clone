@@ -5,9 +5,9 @@ four-courier ownership limit. Courier license upgrades can increase the limit to
 
 ## Capacity and tiers
 
-A new tier-1 courier costs 100, carries 1,000 essence per trip, and makes one trip per minute
+A new tier-1 courier costs 100 by default, carries 1,000 essence per trip, and makes one trip per minute
 before global upgrades. Each standard tier upgrade doubles payload and the next tier's base cost;
-the highest standard tier is 11.
+the highest standard tier is 11. The new-courier price is editable in the [Inspector](interface-settings.md).
 
 For each courier, the model calculates delivery capacity as:
 
@@ -35,7 +35,7 @@ Couriers and their upgrades reset on realm advancement or ascension. A trial has
 ## Relevant code
 
 - [Courier.cs](../Assets/Scripts/Courier.cs): courier defaults and tiers.
-- [GameManager.cs](../Assets/Scripts/GameManager.cs): purchases and delivery capacity.
+- [GameManager.Couriers.cs](../Assets/Scripts/GameManager.Couriers.cs): purchases and delivery capacity.
 - [Upgrades.cs](../Assets/Scripts/Upgrades.cs): licenses and tier-11 unlocks.
 
 See [essence and income](essence-economy.md).

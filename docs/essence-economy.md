@@ -1,7 +1,8 @@
 # Essence and income
 
 Housed spirits generate the current realm's essence. A spirit's base generation rate is one
-essence per minute; upgrades, research, and realm effects modify that rate. Spirits in transit or
+essence per minute by default; upgrades, research, and realm effects modify that rate. The base
+rate for new academies and resets is editable in the [Inspector](interface-settings.md). Spirits in transit or
 on expeditions do not produce essence.
 
 ## Production and sales
@@ -29,7 +30,7 @@ the current sale value, generation, delivery, and earnings per minute.
 ## Relevant code
 
 - [Essence.cs](../Assets/Scripts/Essence.cs): realm values and effects.
-- [GameManager.cs](../Assets/Scripts/GameManager.cs): production, delivery, value, and sales.
-- [GameUIController.cs](../Assets/Scripts/GameUIController.cs): Academy display.
+- [GameManager.Economy.cs](../Assets/Scripts/GameManager.Economy.cs): production, delivery, value, and sales.
+- [GameUIController.Academy.cs](../Assets/Scripts/GameUIController.Academy.cs): Academy display.
 
 See [couriers](couriers.md), [upgrades](upgrades.md), and [realms and ascension](realms-ascension.md).

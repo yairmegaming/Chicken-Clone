@@ -103,7 +103,7 @@ public class TierUpgrade
     }
 
     // The catalog builds one offer per available stat and tier.
-    public TierUpgrade(int tier, UpgradeType type)
+    public TierUpgrade(int tier, UpgradeType type, decimal firstTierCost = 100m)
     {
         if (tier < 1 || tier > Upgrades.MaximumTier)
         {
@@ -117,7 +117,7 @@ public class TierUpgrade
 
         this.tier = tier;
         this.type = type;
-        startingCost = Upgrades.GetTierUpgradeBaseCost(tier);
+        startingCost = Upgrades.GetTierUpgradeBaseCost(tier, firstTierCost);
     }
 
     /// <summary>Gets the next purchase cost for the selected track using that track's cost growth.</summary>
@@ -236,11 +236,11 @@ public class CourierLicenseUpgrade
     }
     public bool is_max_level { get { return currentLevel >= maximum_level; } }
 
-    public CourierLicenseUpgrade(int tier, int maximumLevel)
+    public CourierLicenseUpgrade(int tier, int maximumLevel, decimal firstTierCost = 100m)
     {
         this.tier = tier;
         maximum_level = maximumLevel;
-        startingCost = Upgrades.GetTierUpgradeBaseCost(tier);
+        startingCost = Upgrades.GetTierUpgradeBaseCost(tier, firstTierCost);
     }
 
     internal UpgradePurchaseResult PurchaseNextLevel(decimal availableFunds)
@@ -280,11 +280,11 @@ public class TransitResonanceUpgrade
     public bool is_purchased { get; private set; }
     public decimal cost { get { return startingCost; } }
 
-    public TransitResonanceUpgrade(int tier, decimal bonusAmount)
+    public TransitResonanceUpgrade(int tier, decimal bonusAmount, decimal firstTierCost = 100m)
     {
         this.tier = tier;
         bonus_amount = bonusAmount;
-        startingCost = Upgrades.GetTierUpgradeBaseCost(tier);
+        startingCost = Upgrades.GetTierUpgradeBaseCost(tier, firstTierCost);
     }
 
     internal UpgradePurchaseResult Purchase(decimal availableFunds)
@@ -319,11 +319,11 @@ public class SummoningCapacityUpgrade
     public bool is_purchased { get; private set; }
     public decimal cost { get { return startingCost; } }
 
-    public SummoningCapacityUpgrade(int tier, decimal bonusPercentage)
+    public SummoningCapacityUpgrade(int tier, decimal bonusPercentage, decimal firstTierCost = 100m)
     {
         this.tier = tier;
         bonus_percentage = bonusPercentage;
-        startingCost = Upgrades.GetTierUpgradeBaseCost(tier);
+        startingCost = Upgrades.GetTierUpgradeBaseCost(tier, firstTierCost);
     }
 
     internal UpgradePurchaseResult Purchase(decimal availableFunds)
@@ -358,11 +358,11 @@ public class SummoningRecoveryUpgrade
     public bool is_purchased { get; private set; }
     public decimal cost { get { return startingCost; } }
 
-    public SummoningRecoveryUpgrade(int tier, decimal bonusPercentagePerMinute)
+    public SummoningRecoveryUpgrade(int tier, decimal bonusPercentagePerMinute, decimal firstTierCost = 100m)
     {
         this.tier = tier;
         bonus_percentage_per_minute = bonusPercentagePerMinute;
-        startingCost = Upgrades.GetTierUpgradeBaseCost(tier);
+        startingCost = Upgrades.GetTierUpgradeBaseCost(tier, firstTierCost);
     }
 
     internal UpgradePurchaseResult Purchase(decimal availableFunds)
@@ -401,9 +401,9 @@ public class Tier11CourierLevelUnlock
     public decimal next_level_cost { get { return unlockCost; } }
     public bool is_max_level { get { return unlockedLevels >= MaximumCapacityLevels - BaseCapacityLevels; } }
 
-    public Tier11CourierLevelUnlock()
+    public Tier11CourierLevelUnlock(decimal firstTierCost = 100m)
     {
-        unlockCost = Upgrades.GetTierUpgradeBaseCost(11) * 1.5m;
+        unlockCost = Upgrades.GetTierUpgradeBaseCost(11, firstTierCost) * 1.5m;
     }
 
     internal UpgradePurchaseResult PurchaseNextLevel(decimal availableFunds)
@@ -479,7 +479,7 @@ public class Upgrades
         get { return currentTier; }
     }
 
-    public Upgrades()
+    public Upgrades(decimal firstTierCost = 100m)
     {
         // Each tier starts with four of the six standard stats. Tier 6 omits its Spirit Hall cost
         // offer to stay within the six-offer cap; tier 7 combines essence value and generation rate.
@@ -512,40 +512,44 @@ public class Upgrades
                     upgradeType = UpgradeType.EssenceValueAndGenerationRate;
                 }
 
-                availableUpgrades.Add(new TierUpgrade(tier, upgradeType));
+                availableUpgrades.Add(new TierUpgrade(tier, upgradeType, firstTierCost));
             }
 
             tierUpgrades.Add(tier, availableUpgrades);
         }
 
         // Special upgrades are deliberately distributed across the 13 tiers.
-        courierSlotUpgrades.Add(3, new CourierLicenseUpgrade(3, 1));
-        courierSlotUpgrades.Add(6, new CourierLicenseUpgrade(6, 4));
-        courierSlotUpgrades.Add(9, new CourierLicenseUpgrade(9, 8));
-        transitResonanceUpgrades.Add(2, new TransitResonanceUpgrade(2, 50m));
-        transitResonanceUpgrades.Add(4, new TransitResonanceUpgrade(4, 75m));
-        transitResonanceUpgrades.Add(6, new TransitResonanceUpgrade(6, 100m));
-        transitResonanceUpgrades.Add(8, new TransitResonanceUpgrade(8, 125m));
-        transitResonanceUpgrades.Add(10, new TransitResonanceUpgrade(10, 149m));
-        spiritSummonCapacityUpgrades.Add(3, new SummoningCapacityUpgrade(3, 50m));
-        spiritSummonCapacityUpgrades.Add(6, new SummoningCapacityUpgrade(6, 150m));
-        spiritSummonCapacityUpgrades.Add(9, new SummoningCapacityUpgrade(9, 300m));
-        spiritSummonRecoveryUpgrades.Add(4, new SummoningRecoveryUpgrade(4, 25m));
-        spiritSummonRecoveryUpgrades.Add(7, new SummoningRecoveryUpgrade(7, 50m));
-        spiritSummonRecoveryUpgrades.Add(10, new SummoningRecoveryUpgrade(10, 100m));
-        tier11_courier_level_unlock = new Tier11CourierLevelUnlock();
+        courierSlotUpgrades.Add(3, new CourierLicenseUpgrade(3, 1, firstTierCost));
+        courierSlotUpgrades.Add(6, new CourierLicenseUpgrade(6, 4, firstTierCost));
+        courierSlotUpgrades.Add(9, new CourierLicenseUpgrade(9, 8, firstTierCost));
+        transitResonanceUpgrades.Add(2, new TransitResonanceUpgrade(2, 50m, firstTierCost));
+        transitResonanceUpgrades.Add(4, new TransitResonanceUpgrade(4, 75m, firstTierCost));
+        transitResonanceUpgrades.Add(6, new TransitResonanceUpgrade(6, 100m, firstTierCost));
+        transitResonanceUpgrades.Add(8, new TransitResonanceUpgrade(8, 125m, firstTierCost));
+        transitResonanceUpgrades.Add(10, new TransitResonanceUpgrade(10, 149m, firstTierCost));
+        spiritSummonCapacityUpgrades.Add(3, new SummoningCapacityUpgrade(3, 50m, firstTierCost));
+        spiritSummonCapacityUpgrades.Add(6, new SummoningCapacityUpgrade(6, 150m, firstTierCost));
+        spiritSummonCapacityUpgrades.Add(9, new SummoningCapacityUpgrade(9, 300m, firstTierCost));
+        spiritSummonRecoveryUpgrades.Add(4, new SummoningRecoveryUpgrade(4, 25m, firstTierCost));
+        spiritSummonRecoveryUpgrades.Add(7, new SummoningRecoveryUpgrade(7, 50m, firstTierCost));
+        spiritSummonRecoveryUpgrades.Add(10, new SummoningRecoveryUpgrade(10, 100m, firstTierCost));
+        tier11_courier_level_unlock = new Tier11CourierLevelUnlock(firstTierCost);
     }
 
     // --- Standard upgrade pricing, lookup, and combined multiplier calculations ---
     /// <summary>Returns the level-1 cost for a tier, increasing fivefold per tier.</summary>
-    public static decimal GetTierUpgradeBaseCost(int tier)
+    public static decimal GetTierUpgradeBaseCost(int tier, decimal firstTierCost = 100m)
     {
         if (tier < 1 || tier > MaximumTier)
         {
             throw new ArgumentOutOfRangeException("tier");
         }
+        if (firstTierCost <= 0m || firstTierCost > 1000000000m)
+        {
+            throw new ArgumentOutOfRangeException("firstTierCost");
+        }
 
-        decimal cost = 100m;
+        decimal cost = firstTierCost;
         for (int previousTier = 1; previousTier < tier; previousTier++)
         {
             cost *= 5m;

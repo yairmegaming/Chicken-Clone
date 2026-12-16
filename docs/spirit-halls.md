@@ -5,7 +5,8 @@ with a base capacity of 250 spirits and can own up to four halls.
 
 ## Purchases and capacity
 
-- A new hall starts at tier 1, costs a base of 100, and has 250 base capacity.
+- A new hall starts at tier 1, costs a base of 100 by default, and has 250 base capacity. Its
+  base purchase cost is editable in the [Inspector](interface-settings.md).
 - Each hall can be upgraded through tier 20. Each tier doubles that hall's base capacity and
   its base next-tier cost.
 - Buying a hall or upgrading a hall increments the same purchase counter. The actual cost is the
@@ -23,6 +24,6 @@ have their own separate halls.
 ## Relevant code
 
 - [SpiritHall.cs](../Assets/Scripts/SpiritHall.cs): base stats and tier upgrades.
-- [GameManager.cs](../Assets/Scripts/GameManager.cs): purchases, costs, and effective capacity.
+- [GameManager.SpiritHalls.cs](../Assets/Scripts/GameManager.SpiritHalls.cs): purchases, costs, and effective capacity.
 
 See [summoning](summoning.md) and [expeditions](expeditions.md).

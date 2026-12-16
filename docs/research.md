@@ -13,8 +13,9 @@ Within each branch, the multiplier is `1 + 0.05 * level`. It multiplies other ap
 realm effects, and relic effects.
 
 Five levels unlock at realm 4 and five more at each subsequent realm, reaching all 65 at realm 16.
-The first level of each branch costs 352 Sigils. Each later level's cost is the previous price
-multiplied by 1.1381 and rounded up to a whole Sigil.
+By default, the first level of each branch costs 352 Sigils. Each later level's cost is the previous
+price multiplied by 1.1381 and rounded up to a whole Sigil. Both values are editable in the
+[Inspector](interface-settings.md) for future purchases.
 
 Spending Sigils reduces the number held, so their separate earnings multiplier also decreases.
 Trials snapshot research and held Sigils at the start; research cannot be purchased from a trial
@@ -22,7 +23,7 @@ academy, and changes made later in the main academy do not change the ongoing at
 
 ## Relevant code
 
-- [AcademyProgression.cs](../Assets/Scripts/AcademyProgression.cs): levels, effects, and pricing.
-- [GameManager.cs](../Assets/Scripts/GameManager.cs): research purchasing and trial snapshots.
+- [AcademyResearch.cs](../Assets/Scripts/AcademyResearch.cs): levels, effects, and pricing.
+- [GameManager.Research.cs](../Assets/Scripts/GameManager.Research.cs): research purchasing and trial snapshots.
 
 See [realms and ascension](realms-ascension.md) and [trials](trials.md).

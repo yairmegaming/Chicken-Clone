@@ -66,10 +66,10 @@ public partial class GameUIController
             trialRefreshActions.Add(delegate
             {
                 GameManager main = gameManagerBehaviour.main_game_manager;
-                long sigils = AcademyRealmMilestones.GetSigilReward(milestoneRealm);
+                long sigils = main.GetRealmMilestoneSigilReward(milestoneRealm);
                 detail.text = "Reach Realm " + milestoneRealm
-                    + "  |  " + AcademyRealmMilestones.GetMarkReward(milestoneRealm) + " Marks, "
-                    + AcademyRealmMilestones.GetShardReward(milestoneRealm) + " Shards"
+                    + "  |  Current reward: " + main.GetRealmMilestoneMarkReward(milestoneRealm) + " Marks, "
+                    + main.GetRealmMilestoneShardReward(milestoneRealm) + " Shards"
                     + (sigils > 0 ? ", " + sigils + " Sigil" : string.Empty)
                     + "  |  " + (main.IsRealmMilestoneClaimed(milestoneRealm) ? "Earned" : "Locked");
             });

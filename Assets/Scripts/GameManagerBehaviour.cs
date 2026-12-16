@@ -5,8 +5,11 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class GameManagerBehaviour : MonoBehaviour
 {
-    private const float SaveIntervalSeconds = 15f;
-    private float saveCountdown = SaveIntervalSeconds;
+    private float saveCountdown;
+
+    [Header("Gameplay Balance")]
+    [Tooltip("Settings are captured when Play starts. Existing saved assets and active timers are preserved.")]
+    public AcademyBalance balance = new AcademyBalance();
 
     [Header("Spirit Academy Sprites (Optional)")]
     [Tooltip("Sprite shown for spirits. Leave empty to use the built-in placeholder.")]
@@ -47,7 +50,8 @@ public class GameManagerBehaviour : MonoBehaviour
     /// <summary>Creates a fresh academy model and builds the runtime UI.</summary>
     private void Awake()
     {
-        main_game_manager = new GameManager();
+        main_game_manager = new GameManager(balance);
+        saveCountdown = main_game_manager.balance.saving.autosaveSeconds;
         main_game_manager.trials.Configure(trial_catalog);
         decimal offlineSeconds;
         decimal offlineEarnings;
@@ -110,7 +114,7 @@ public class GameManagerBehaviour : MonoBehaviour
         if (saveCountdown <= 0f)
         {
             AcademySaveSystem.Save(main_game_manager);
-            saveCountdown = SaveIntervalSeconds;
+            saveCountdown = main_game_manager.balance.saving.autosaveSeconds;
         }
     }
 

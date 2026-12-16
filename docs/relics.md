@@ -16,14 +16,15 @@ the multiplier is approximately 5.05x.
 
 ## Costs and balance
 
-For each relic's tier `n`, its Mark cost is its tier-1 Mark cost plus `floor((n - 1) / 4)`.
+By default, for each relic's tier `n`, its Mark cost is its tier-1 Mark cost plus `floor((n - 1) / 4)`.
 Its Shard cost is its tier-1 Shard cost plus `5 * (n - 1)`. For example, a tier-5 Essence Lens
-costs 3 Marks and 25 Shards; a tier-17 Summoning Bell costs 8 Marks and 95 Shards.
+costs 3 Marks and 25 Shards; a tier-17 Summoning Bell costs 8 Marks and 95 Shards. The per-tier
+cost increases are editable in the [Inspector](interface-settings.md).
 
 Crafting all 17 tiers of all three relics costs 237 Marks and 2,550 Shards. The new realm milestones
 award 306 Marks and 765 Shards in total, before legacy milestones and trial rewards. More Shards
 can be earned from [expeditions](expeditions.md) and [trials](trials.md). These numbers are initial
-balance values and can be tuned in [AcademyProgression.cs](../Assets/Scripts/AcademyProgression.cs).
+balance values and can be tuned in the Inspector.
 
 ## Saves and trials
 
@@ -34,6 +35,6 @@ the trial.
 
 ## Relevant code
 
-- [AcademyProgression.cs](../Assets/Scripts/AcademyProgression.cs): tier costs and multipliers.
-- [GameManager.cs](../Assets/Scripts/GameManager.cs): crafting, effects, and save migration.
-- [GameUIController.cs](../Assets/Scripts/GameUIController.cs): crafting controls.
+- [AcademyRelics.cs](../Assets/Scripts/AcademyRelics.cs): tier costs and multipliers.
+- [GameManager.Relics.cs](../Assets/Scripts/GameManager.Relics.cs): crafting, effects, and save migration.
+- [GameUIController.Expeditions.cs](../Assets/Scripts/GameUIController.Expeditions.cs): crafting controls.

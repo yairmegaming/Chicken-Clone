@@ -38,6 +38,8 @@ public class AcademyTrialsSave
     public long lastUpdateTicks;
     public string remainingSeconds;
     public string academyJson;
+    public int balanceVersion;
+    public AcademyBalance activeBalance;
 }
 
 public sealed class AcademyTrials
@@ -290,7 +292,9 @@ public sealed class AcademyTrials
             activeMonth = activeMonth,
             lastUpdateTicks = IsActive ? lastUpdate.Ticks : 0L,
             remainingSeconds = remainingSeconds.ToString(CultureInfo.InvariantCulture),
-            academyJson = academy == null ? null : JsonUtility.ToJson(academy.CaptureSaveData())
+            academyJson = academy == null ? null : JsonUtility.ToJson(academy.CaptureSaveData()),
+            balanceVersion = academy == null ? 0 : 1,
+            activeBalance = academy == null ? null : academy.balance.Snapshot()
         };
     }
 
@@ -310,6 +314,7 @@ public sealed class AcademyTrials
         }
         decimal remaining;
         if (saved.months == null || saved.rewards == null || saved.isActive < 0 || saved.isActive > 1
+            || saved.balanceVersion < 0 || saved.balanceVersion > 1
             || !decimal.TryParse(saved.remainingSeconds, NumberStyles.Number, CultureInfo.InvariantCulture, out remaining)
             || remaining < 0m)
         {
@@ -377,7 +382,21 @@ public sealed class AcademyTrials
                 error = "Invalid trial academy: " + exception.Message;
                 return false;
             }
-            restored = new GameManager(false);
+            AcademyBalance trialBalance = saved.balanceVersion == 0 ? new AcademyBalance() : saved.activeBalance;
+            if (trialBalance == null)
+            {
+                error = "Missing active trial balance.";
+                return false;
+            }
+            try
+            {
+                restored = new GameManager(false, trialBalance);
+            }
+            catch (InvalidOperationException exception)
+            {
+                error = "Invalid active trial balance: " + exception.Message;
+                return false;
+            }
             if (data == null || data.essence_tier != saved.activeTrial.effectTier
                 || !restored.TryRestoreSaveData(data, out error))
             {

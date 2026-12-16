@@ -22,7 +22,8 @@ continues producing in the background. Use **Open Trial Academy** and **Return t
 in Settings to switch views. The header shows sold essence, the next unclaimed goal, and remaining
 time.
 
-Each attempt snapshots the main academy's held Sigils, permanent research, and crafted relic tiers.
+Each attempt snapshots the main academy's held Sigils, permanent research, crafted relic tiers,
+and balance settings.
 Changes to those on the main academy after starting do not affect that attempt. Money, spirits,
 halls, couriers, and normal upgrades belong to the separate trial academy. Research purchases,
 relic crafting, realm advancement, and ascension are unavailable there. Expeditions can run in
@@ -30,7 +31,8 @@ a qualifying trial academy, but their Shards belong to that temporary academy; t
 trial milestone reward transferred to the main academy.
 
 The timer is elapsed UTC time, including while the game is closed. Trial simulation advances only
-up to the deadline, rather than using the main academy's 24-hour offline cap. If the system clock
+up to the deadline, rather than using the main academy's configurable offline cap (24 hours by
+default). If the system clock
 moves backward, progress pauses until it catches up and Unity logs a warning.
 
 ## Goals, rewards, and retries
@@ -101,6 +103,6 @@ snapshots; editing the catalog does not change those existing snapshots.
 - [TrialCatalog.cs](../Assets/Scripts/TrialCatalog.cs): editable definitions and defaults.
 - [AcademyTrials.cs](../Assets/Scripts/AcademyTrials.cs): rotation, attempts, timers, and rewards.
 - [GameUIController.Trials.cs](../Assets/Scripts/GameUIController.Trials.cs): selection and progress UI.
-- [GameManager.cs](../Assets/Scripts/GameManager.cs): trial academy and reward integration.
+- [GameManager.Trials.cs](../Assets/Scripts/GameManager.Trials.cs): trial academy and reward integration.
 
 See [saving and offline progress](saves-offline.md).

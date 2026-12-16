@@ -6,8 +6,10 @@ The **Trials** tab lists each realm's reward and whether it has been earned.
 
 ## Realm rewards
 
-For realm `r`, the reward is `2 * r` Academy Marks and `5 * r` Resonance Shards. Realms 4, 8, 12,
-and 16 also award one Awakening Sigil each.
+With default settings, for realm `r`, the reward is `2 * r` Academy Marks and `5 * r` Resonance
+Shards. Realms 4, 8, 12, and 16 also award one Awakening Sigil each. These reward rates and the
+Sigil interval are editable in the [Inspector](interface-settings.md) for unclaimed milestones.
+The list shows current configured rewards, not the amounts paid for previously earned milestones.
 
 | Realm | Marks | Shards | Sigils |
 | ---: | ---: | ---: | ---: |
@@ -47,6 +49,6 @@ milestones and from [monthly trial](trials.md) goals.
 
 ## Relevant code
 
-- [AcademyProgression.cs](../Assets/Scripts/AcademyProgression.cs): realm reward formulas.
-- [GameManager.cs](../Assets/Scripts/GameManager.cs): awarding, save migration, and legacy milestones.
+- [AcademyMilestones.cs](../Assets/Scripts/AcademyMilestones.cs): realm reward formulas.
+- [GameManager.Milestones.cs](../Assets/Scripts/GameManager.Milestones.cs): awarding, save migration, and legacy milestones.
 - [GameUIController.Trials.cs](../Assets/Scripts/GameUIController.Trials.cs): milestone list.
