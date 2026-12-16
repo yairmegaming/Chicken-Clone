@@ -37,80 +37,24 @@ use upgrades, Spirit Halls, couriers, essence tiers, ascension, research, trials
 - Progress saves automatically and on pause/quit. Up to 24 hours of offline progress is simulated on return.
   The local save and audio preferences are stored with Unity PlayerPrefs.
 
-## Monthly trials
+## Feature documentation
 
-Open **Settings > Monthly Trials** to select one of five trials. A new group is selected at midnight UTC on the first
-of each month; the same group cannot recur in either of the following two months. Only the current group can be
-started, but an active attempt may finish after the month changes. The default pool has 20 trials: the 17 existing
-essence tiers and three starter custom realms.
+Each guide describes the current implementation and links to the relevant source:
 
-An attempt creates a separate academy with its own money, spirits, halls, couriers, and ordinary upgrades. The main
-academy continues in the background. Use **Open Trial Academy** or **Return to Main Academy** in Settings to switch.
-The trial takes a snapshot of your current Sigil balance, research, and relics when it starts; later changes do not
-affect that attempt. Research, relic crafting, realm advancement, and ascension cannot be purchased in the trial.
-
-Each attempt lasts 24 hours to seven days. The three goals measure essence **sold**, not its monetary value. The
-rewards, in order, are Awakening Sigils, two Resonance Shards, and three Academy Marks. The Sigil reward is
-`max(1, floor(realm number * (duration in minutes / 20 - realm number)))`. Rewards go to the main academy immediately.
-Earned milestones are saved per trial and monthly appearance. An expired attempt can be retried from a fresh academy;
-previously claimed milestones do not pay again, but their thresholds must still be reached on the new attempt.
-An attempt ends when all three rewards have been claimed.
-
-Trials use elapsed UTC time, including while the game is closed, and simulate trial production up to the attempt's
-deadline. The main academy retains its separate 24-hour offline simulation cap. Trial progress and claimed rewards
-are included in local and PlayFab cloud saves. Saves from the earlier ten-minute trial system keep their currencies;
-an old active trial is not carried into the new system.
-
-### Editing the trial pool
-
-1. In Unity's Project window, choose **Create > Spirit Academy > Trial Catalog**. The asset starts with 20 editable
-   definitions. Assign it to **Trial Catalog** on the scene's `GameManagerBehaviour`.
-2. Edit or add definitions in the asset. Each needs a unique stable ID, display name, positive realm number,
-   an existing effect tier (1–17), a positive base value written with `.` as the decimal separator, a duration
-   between 24 and 168 hours, and three increasing positive sold-essence goals. Custom realms can use their own name
-   and base value while choosing an existing tier's effect.
-3. Keep at least 15 definitions. Invalid catalogs are reported as errors in the Unity Console. A selected month's
-   definitions and an active attempt are saved as snapshots, so editing the asset does not alter those attempts.
-
-The starter values are provisional: durations decrease from seven days to one day as base values increase, and goals
-are 25%, 50%, and 100% of a 250-essence-per-minute baseline over the duration. Tune the asset for your game's balance.
-
-## Accounts and cloud saves
-
-PlayFab account and private cloud-save support is available for Windows Steam, Windows Google OAuth, and Android
-Google Play Games. Local saving remains enabled. Signing in does not replace a save automatically:
-
-1. In the Project window, create **Create > Spirit Academy > PlayFab Account Config**.
-2. Enter the PlayFab Title ID. For Windows Google OAuth, also enter the Google **Web application** client ID and
-   register the configured loopback redirect URI (default `http://127.0.0.1:43851/`) in that OAuth client.
-3. Assign the config asset to **PlayFab Account Config** on the `Spirit Academy` scene object's
-   `GameManagerBehaviour`.
-4. Configure the matching Google and Steam providers in the PlayFab title dashboard and configure Google Play Games
-   Services for the Android application.
-5. In game, open **Settings** and sign in. If cloud progress already exists, choose **Load cloud save on this device**
-   or **Replace cloud save with this device**. Uploading local data is explicit; loading cloud data refreshes its
-   timestamp in the cloud after offline earnings are applied. Use **Sign out on this device** to switch providers.
-
-Google Play Games plugin 2.3.0 and Steamworks.NET are included as project dependencies. Use
-**Window > Google Play Games > Setup > Android setup...** to enter the Android game's application ID and configure
-its Play Games Services resources.
-Steam sign-in requires the game to be launched through Steam and the Steam add-on to be configured for the same
-Steam App ID in PlayFab. Account linking buttons appear after signing in.
-
-Only public identifiers belong in the Unity project: PlayFab Title ID, Steam App ID, and Google client ID. Never put
-the Google OAuth client secret or Steam publisher/Web API key in the game or repository; configure those secrets in
-the provider dashboards. The Windows Google OAuth flow requires the registered loopback redirect URI to match the
-config asset exactly. Provider authentication still needs to be tested with your own PlayFab, Google, and Steam
-dashboard configuration.
-
-## Assigning sprites
-
-Select the `Spirit Academy` object in the starter scene and use the **Spirit Academy Sprites (Optional)**
-section on its `GameManagerBehaviour` component:
-
-- Assign the spirit, Spirit Hall, and courier sprites if available.
-- Populate **Essence Tier Sprites** in tier order: element 0 is essence tier 1, element 16 is essence tier 17.
-- Leave an asset empty to use a placeholder.
+- [Spirit summoning](docs/summoning.md)
+- [Spirit Halls](docs/spirit-halls.md)
+- [Couriers](docs/couriers.md)
+- [Essence and income](docs/essence-economy.md)
+- [Realms and ascension](docs/realms-ascension.md)
+- [Academy upgrades](docs/upgrades.md)
+- [Permanent research](docs/research.md)
+- [Monthly trials and custom trial catalogs](docs/trials.md)
+- [Expeditions](docs/expeditions.md)
+- [Relics](docs/relics.md)
+- [Academy milestones](docs/milestones.md)
+- [Saving and offline progress](docs/saves-offline.md)
+- [Accounts and cloud saves](docs/accounts-cloud.md)
+- [Interface, settings, and sprites](docs/interface-settings.md)
 
 ## Project layout
 
