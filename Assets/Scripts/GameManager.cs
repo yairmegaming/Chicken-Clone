@@ -7,7 +7,8 @@ public enum EssenceTierUpgradeResult
 {
     Upgraded,
     AcademyValueTooLow,
-    MaxEssenceTierReached
+    MaxEssenceTierReached,
+    UpgradeUnavailable
 }
 
 /// <summary>
@@ -56,10 +57,7 @@ public class GameManager
     private readonly AcademyResearch permanentResearch = new AcademyResearch();
     private int craftedRelicsMask;
     private int claimedMilestonesMask;
-    private int activeTrialType = -1;
-    private AcademyTrialState trialState;
-    private decimal trialProgress;
-    private decimal trialSecondsRemaining;
+    private readonly bool isTrialAcademy;
     private bool expeditionActive;
     private int expeditionSpiritCount;
     private decimal expeditionSecondsRemaining;
@@ -94,16 +92,19 @@ public class GameManager
     public bool expedition_active { get { return expeditionActive; } }
     public int expedition_spirit_count { get { return expeditionSpiritCount; } }
     public decimal expedition_seconds_remaining { get { return expeditionSecondsRemaining; } }
-    public int active_trial_type { get { return activeTrialType; } }
-    public AcademyTrialState trial_state { get { return trialState; } }
-    public decimal trial_progress { get { return trialProgress; } }
-    public decimal trial_seconds_remaining { get { return trialSecondsRemaining; } }
+    public AcademyTrials trials { get; private set; }
+    public bool is_trial_academy { get { return isTrialAcademy; } }
     public int crafted_relics_mask { get { return craftedRelicsMask; } }
     public int completed_milestones { get { return CountSetBits(claimedMilestonesMask); } }
     public int total_milestones { get { return 5; } }
 
-    public GameManager()
+    public GameManager() : this(true)
     {
+    }
+
+    internal GameManager(bool enableTrials)
+    {
+        isTrialAcademy = !enableTrials;
         ownedSpiritHalls = new List<SpiritHall>();
         ownedCouriers = new List<Courier>();
         spiritsInHalls = new List<Spirit>();
@@ -112,6 +113,38 @@ public class GameManager
         availableSummoningEnergy = BaseSummoningCapacity;
         essenceTemplate = new Essence();
         AddStarterAcademy();
+        if (enableTrials)
+        {
+            trials = new AcademyTrials(this);
+        }
+    }
+
+    internal GameManager CreateTrialAcademy(TrialDefinition definition)
+    {
+        GameManager trial = new GameManager(false);
+        trial.awakeningSigilCount = awakeningSigilCount;
+        trial.craftedRelicsMask = craftedRelicsMask;
+        trial.permanentResearch.RestoreLevels(
+            permanentResearch.spirit_attunement_level,
+            permanentResearch.essence_alchemy_level,
+            permanentResearch.courier_routing_level);
+        trial.ApplyTrialRealm(definition);
+        return trial;
+    }
+
+    internal void ApplyTrialRealm(TrialDefinition definition)
+    {
+        essenceTemplate = new Essence(definition.effectTier);
+        essenceTemplate.name = definition.displayName;
+        essenceTemplate.base_value = definition.BaseValue;
+        maximumEssenceTierReached = Math.Max(maximumEssenceTierReached, definition.effectTier);
+    }
+
+    internal void AddTrialRewards(long sigils, long shards, long marks)
+    {
+        awakeningSigilCount = AddSaturating(awakeningSigilCount, sigils);
+        resonanceShards = AddSaturating(resonanceShards, shards);
+        academyMarks = AddSaturating(academyMarks, marks);
     }
 
     // --- Multipliers, academy value, and essence progression ---
@@ -187,6 +220,10 @@ public class GameManager
     /// <summary>Resets the academy into the next essence tier when its value requirement is met.</summary>
     public EssenceTierUpgradeResult AdvanceEssenceTier()
     {
+        if (isTrialAcademy)
+        {
+            return EssenceTierUpgradeResult.UpgradeUnavailable;
+        }
         if (current_essence_tier >= Essence.MaximumTier)
         {
             return EssenceTierUpgradeResult.MaxEssenceTierReached;
@@ -219,6 +256,10 @@ public class GameManager
     /// <summary>Resets to tier 1 and awards Awakening Sigils when ascension is unlocked.</summary>
     public UpgradePurchaseResult Ascend()
     {
+        if (isTrialAcademy)
+        {
+            return UpgradePurchaseResult.UpgradeUnavailable;
+        }
         if (current_essence_tier < MinimumEssenceTierForAscension)
         {
             return UpgradePurchaseResult.TierLocked;
@@ -323,6 +364,10 @@ public class GameManager
 
     public UpgradePurchaseResult PurchaseResearch(AcademyResearchType type)
     {
+        if (isTrialAcademy)
+        {
+            return UpgradePurchaseResult.UpgradeUnavailable;
+        }
         if (!Enum.IsDefined(typeof(AcademyResearchType), type))
         {
             throw new ArgumentOutOfRangeException("type");
@@ -352,6 +397,10 @@ public class GameManager
 
     public UpgradePurchaseResult CraftRelic(AcademyRelicType type)
     {
+        if (isTrialAcademy)
+        {
+            return UpgradePurchaseResult.UpgradeUnavailable;
+        }
         if (!Enum.IsDefined(typeof(AcademyRelicType), type))
         {
             throw new ArgumentOutOfRangeException("type");
@@ -372,41 +421,6 @@ public class GameManager
         academyMarks -= markCost;
         resonanceShards -= shardCost;
         craftedRelicsMask |= 1 << (int)type;
-        return UpgradePurchaseResult.Purchased;
-    }
-
-    public decimal GetTrialTarget(AcademyTrialType type)
-    {
-        int tier = current_essence_tier;
-        switch (type)
-        {
-            case AcademyTrialType.Earnings:
-                return 100m * tier;
-            case AcademyTrialType.EssenceDelivery:
-                return 25m * tier;
-            case AcademyTrialType.Summoning:
-                return 10m * tier;
-            default:
-                throw new ArgumentOutOfRangeException("type");
-        }
-    }
-
-    public UpgradePurchaseResult StartTrial(AcademyTrialType type)
-    {
-        if (!Enum.IsDefined(typeof(AcademyTrialType), type))
-        {
-            throw new ArgumentOutOfRangeException("type");
-        }
-
-        if (trialState == AcademyTrialState.Active)
-        {
-            return UpgradePurchaseResult.UpgradeUnavailable;
-        }
-
-        activeTrialType = (int)type;
-        trialState = AcademyTrialState.Active;
-        trialProgress = 0m;
-        trialSecondsRemaining = 600m;
         return UpgradePurchaseResult.Purchased;
     }
 
@@ -743,10 +757,12 @@ public class GameManager
             resonance_shards = resonanceShards,
             crafted_relics = craftedRelicsMask,
             claimed_milestones = claimedMilestonesMask,
-            active_trial_type = activeTrialType,
-            trial_state = (int)trialState,
-            trial_progress = SaveDecimal(trialProgress),
-            trial_seconds_remaining = SaveDecimal(trialSecondsRemaining),
+            active_trial_type = -1,
+            trial_state = (int)AcademyTrialState.NotStarted,
+            trial_progress = "0",
+            trial_seconds_remaining = "0",
+            trial_data_version = trials == null ? 0 : 1,
+            trials = trials == null ? null : trials.Capture(),
             expedition_active = expeditionActive ? 1 : 0,
             expedition_spirit_count = expeditionSpiritCount,
             expedition_seconds_remaining = SaveDecimal(expeditionSecondsRemaining),
@@ -854,8 +870,7 @@ public class GameManager
             || data.spirits == null || data.tier_upgrades == null || data.special_upgrades == null
             || !Enum.IsDefined(typeof(AcademyTrialState), savedTrialState)
             || data.expedition_active < 0 || data.expedition_active > 1
-            || (data.active_trial_type < -1
-                || data.active_trial_type >= Enum.GetValues(typeof(AcademyTrialType)).Length)
+            || (data.active_trial_type < -1 || data.active_trial_type >= 3)
             || (savedTrialState == AcademyTrialState.Active && data.active_trial_type < 0)
             || (savedTrialState == AcademyTrialState.Active
                 && (savedTrialTimer <= 0m || savedTrialTimer > 600m))
@@ -1004,6 +1019,30 @@ public class GameManager
             return false;
         }
 
+        if (data.trial_data_version < 0 || data.trial_data_version > 1)
+        {
+            error = "Unsupported trial save version.";
+            return false;
+        }
+
+        AcademyTrialsSave savedTrials = data.trial_data_version == 1 ? data.trials : null;
+        AcademyTrials validatedTrials = null;
+        if (trials != null)
+        {
+            validatedTrials = new AcademyTrials(this);
+            if ((data.trial_data_version == 1 && savedTrials == null)
+                || !validatedTrials.TryRestore(savedTrials, out error))
+            {
+                if (error == null) error = "Missing trial save data.";
+                return false;
+            }
+        }
+        else if (data.trial_data_version != 0)
+        {
+            error = "A trial academy cannot contain another trial.";
+            return false;
+        }
+
         money = savedMoney;
         academySpending = savedAcademySpending;
         grossEarningsSinceAscension = savedGrossEarnings;
@@ -1024,10 +1063,6 @@ public class GameManager
         resonanceShards = data.resonance_shards;
         craftedRelicsMask = data.crafted_relics;
         claimedMilestonesMask = data.claimed_milestones;
-        activeTrialType = data.active_trial_type;
-        trialState = savedTrialState;
-        trialProgress = savedTrialProgress;
-        trialSecondsRemaining = savedTrialTimer;
         expeditionActive = expeditionIsActive;
         expeditionSpiritCount = data.expedition_spirit_count;
         expeditionSecondsRemaining = savedExpeditionTimer;
@@ -1047,6 +1082,10 @@ public class GameManager
         spiritsOnExpedition.Clear();
         spiritsOnExpedition.AddRange(restoredExpeditionSpirits);
         upgrades = restoredUpgrades;
+        if (trials != null && !trials.TryRestore(savedTrials, out error))
+        {
+            return false;
+        }
         summonButtonHeld = false;
         availableSummoningEnergy = Math.Min(availableSummoningEnergy, GetMaximumSummoningEnergy());
         return true;
@@ -1078,21 +1117,10 @@ public class GameManager
                 step = expeditionSecondsRemaining;
             }
 
-            if (trialState == AcademyTrialState.Active && trialSecondsRemaining < step)
-            {
-                step = trialSecondsRemaining;
-            }
-
             if (step <= 0m)
             {
                 ProcessArrivals();
                 CompleteExpeditionIfReady();
-                if (trialState == AcademyTrialState.Active && trialSecondsRemaining <= 0m)
-                {
-                    trialSecondsRemaining = 0m;
-                    trialState = AcademyTrialState.Failed;
-                }
-
                 continue;
             }
 
@@ -1188,12 +1216,6 @@ public class GameManager
         {
             ProcessArrivals();
             CompleteExpeditionIfReady();
-            if (trialState == AcademyTrialState.Active && trialSecondsRemaining <= 0m)
-            {
-                trialSecondsRemaining = 0m;
-                trialState = AcademyTrialState.Failed;
-            }
-
             if (summonButtonHeld && secondsUntilNextSummon <= 0m)
             {
                 TrySummonSpirit();
@@ -1219,11 +1241,6 @@ public class GameManager
                 timeStep = expeditionSecondsRemaining;
             }
 
-            if (trialState == AcademyTrialState.Active && trialSecondsRemaining < timeStep)
-            {
-                timeStep = trialSecondsRemaining;
-            }
-
             if (timeStep <= 0m)
             {
                 ProcessArrivals();
@@ -1240,16 +1257,6 @@ public class GameManager
             if (expeditionActive)
             {
                 expeditionSecondsRemaining -= timeStep;
-            }
-
-            if (trialState == AcademyTrialState.Active)
-            {
-                trialSecondsRemaining -= timeStep;
-                if (trialSecondsRemaining <= 0m)
-                {
-                    trialSecondsRemaining = 0m;
-                    trialState = AcademyTrialState.Failed;
-                }
             }
 
             if (secondsUntilNextSummon > 0m)
@@ -1417,8 +1424,6 @@ public class GameManager
         grossEarningsSinceAscension = AddSaturating(grossEarningsSinceAscension, earned);
         lifetimeEarnings = AddSaturating(lifetimeEarnings, earned);
         lifetimeEssenceDelivered += essenceDelivered;
-        AdvanceTrialProgress(AcademyTrialType.EssenceDelivery, essenceDelivered);
-        AdvanceTrialProgress(AcademyTrialType.Earnings, earned);
         UpdateMilestones();
     }
 
@@ -1447,10 +1452,6 @@ public class GameManager
         expeditionActive = false;
         expeditionSpiritCount = 0;
         expeditionSecondsRemaining = 0m;
-        activeTrialType = -1;
-        trialState = AcademyTrialState.NotStarted;
-        trialProgress = 0m;
-        trialSecondsRemaining = 0m;
 
         spirit = new Spirit();
         spiritHallTemplate = new SpiritHall();
@@ -1516,7 +1517,6 @@ public class GameManager
         newSpirit.remaining_transit_seconds = SpiritTransitSeconds;
         spiritsInTransit.Add(newSpirit);
         lifetimeSpiritsSummoned++;
-        AdvanceTrialProgress(AcademyTrialType.Summoning, 1m);
         UpdateMilestones();
     }
 
@@ -1564,22 +1564,6 @@ public class GameManager
             expeditionActive = false;
             expeditionSpiritCount = 0;
             expeditionSecondsRemaining = 0m;
-        }
-
-    private void AdvanceTrialProgress(AcademyTrialType type, decimal amount)
-        {
-            if (trialState != AcademyTrialState.Active || activeTrialType != (int)type || amount <= 0m)
-            {
-                return;
-            }
-
-            trialProgress = Math.Min(GetTrialTarget(type), AddSaturating(trialProgress, amount));
-            if (trialProgress >= GetTrialTarget(type))
-            {
-                trialState = AcademyTrialState.Completed;
-                trialSecondsRemaining = 0m;
-                academyMarks = AddSaturating(academyMarks, 1L);
-            }
         }
 
     private void UpdateMilestones()

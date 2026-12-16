@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 [AddComponentMenu("Spirit Academy/Game Manager")]
@@ -24,20 +25,35 @@ public class GameManagerBehaviour : MonoBehaviour
     [Tooltip("Create a PlayFabAccountConfig asset and assign your public PlayFab/Google identifiers here.")]
     public PlayFabAccountConfig playfab_account_config;
 
+    [Header("Trials")]
+    [Tooltip("Optional trial catalog. Leave empty to use the 20 built-in trials.")]
+    public TrialCatalog trial_catalog;
+
     // The model owns game rules; this behaviour connects it to Unity's frame and UI lifecycle.
-    public GameManager game_manager { get; private set; }
+    public GameManager main_game_manager { get; private set; }
+    private bool viewingTrial;
+    public GameManager game_manager
+    {
+        get
+        {
+            return viewingTrial && main_game_manager != null && main_game_manager.trials.Academy != null
+                ? main_game_manager.trials.Academy : main_game_manager;
+        }
+    }
+    public bool viewing_trial { get { return viewingTrial && main_game_manager.trials.Academy != null; } }
     public GameUIController ui_controller { get; private set; }
     public PlayFabAccountService account_service { get; private set; }
 
     /// <summary>Creates a fresh academy model and builds the runtime UI.</summary>
     private void Awake()
     {
-        game_manager = new GameManager();
+        main_game_manager = new GameManager();
+        main_game_manager.trials.Configure(trial_catalog);
         decimal offlineSeconds;
         decimal offlineEarnings;
         string loadError;
         bool loaded = AcademySaveSystem.TryLoad(
-            game_manager,
+            main_game_manager,
             out offlineSeconds,
             out offlineEarnings,
             out loadError);
@@ -78,29 +94,52 @@ public class GameManagerBehaviour : MonoBehaviour
     private void Update()
     {
         decimal elapsedSeconds = (decimal)Time.deltaTime;
-        game_manager.AdvanceTime(elapsedSeconds);
-        game_manager.ProcessEssenceSales(game_manager.spirit_count, elapsedSeconds / 60m);
+        main_game_manager.AdvanceTime(elapsedSeconds);
+        main_game_manager.ProcessEssenceSales(main_game_manager.spirit_count, elapsedSeconds / 60m);
+        main_game_manager.trials.Advance(DateTime.UtcNow);
+        string trialMessage = main_game_manager.trials.ConsumeMessage();
+        if (!string.IsNullOrEmpty(trialMessage))
+        {
+            ui_controller.ShowStatusMessage(trialMessage);
+        }
+        if (viewingTrial && main_game_manager.trials.Academy == null)
+        {
+            viewingTrial = false;
+        }
         saveCountdown -= Time.unscaledDeltaTime;
         if (saveCountdown <= 0f)
         {
-            AcademySaveSystem.Save(game_manager);
+            AcademySaveSystem.Save(main_game_manager);
             saveCountdown = SaveIntervalSeconds;
         }
     }
 
+    public void ShowTrialAcademy(bool showTrial)
+    {
+        game_manager.ReleaseSpiritSummonButton();
+        viewingTrial = showTrial && main_game_manager.trials.Academy != null;
+    }
+
     private void OnApplicationPause(bool paused)
     {
-        if (paused && game_manager != null)
+        if (paused && main_game_manager != null)
         {
-            AcademySaveSystem.Save(game_manager);
+            main_game_manager.trials.Advance(DateTime.UtcNow);
+            main_game_manager.ReleaseSpiritSummonButton();
+            if (main_game_manager.trials.Academy != null)
+            {
+                main_game_manager.trials.Academy.ReleaseSpiritSummonButton();
+            }
+            AcademySaveSystem.Save(main_game_manager);
         }
     }
 
     private void OnApplicationQuit()
     {
-        if (game_manager != null)
+        if (main_game_manager != null)
         {
-            AcademySaveSystem.Save(game_manager);
+            main_game_manager.trials.Advance(DateTime.UtcNow);
+            AcademySaveSystem.Save(main_game_manager);
         }
     }
 }

@@ -8,21 +8,6 @@ public enum AcademyResearchType
     CourierRouting
 }
 
-public enum AcademyTrialType
-{
-    Earnings,
-    EssenceDelivery,
-    Summoning
-}
-
-public enum AcademyTrialState
-{
-    NotStarted,
-    Active,
-    Completed,
-    Failed
-}
-
 public enum AcademyRelicType
 {
     EssenceLens,
@@ -174,6 +159,8 @@ public class AcademySaveData
     public int trial_state;
     public string trial_progress;
     public string trial_seconds_remaining;
+    public int trial_data_version;
+    public AcademyTrialsSave trials;
     public int expedition_active;
     public int expedition_spirit_count;
     public string expedition_seconds_remaining;

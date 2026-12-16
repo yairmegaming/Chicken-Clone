@@ -110,6 +110,11 @@ public static class AcademySaveSystem
             offlineEarnings = game.SimulateOfflineProgress(offlineSeconds);
         }
 
+        if (game.trials != null)
+        {
+            game.trials.Advance(DateTime.UtcNow);
+        }
+
         return true;
     }
 }

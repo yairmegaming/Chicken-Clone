@@ -9,7 +9,7 @@ using UnityEngine.UI;
 /// Builds and refreshes the game's screen-space menus using Unity UI at runtime.
 /// </summary>
 [AddComponentMenu("Spirit Academy/Game UI Controller")]
-public class GameUIController : MonoBehaviour
+public partial class GameUIController : MonoBehaviour
 {
     private const int MaximumVisibleSpiritsPerArea = 24;
 
@@ -75,7 +75,6 @@ public class GameUIController : MonoBehaviour
     private Button essenceUpgradeButton;
     private Button ascensionButton;
     private Text ascensionRewardText;
-    private Text trialSummaryText;
     private Text expeditionSummaryText;
     private Text lifetimeStatsText;
     private Text accountStatusText;
@@ -99,6 +98,7 @@ public class GameUIController : MonoBehaviour
     private int displayedCourierCount = -1;
     private int displayedEssenceTier = -1;
     private int selectedUpgradeTier = -1;
+    private GameManager displayedGame;
 
     private GameManager Game
     {
@@ -181,36 +181,6 @@ public class GameUIController : MonoBehaviour
         }
     }
 
-    private static string GetTrialTitle(AcademyTrialType type)
-    {
-        switch (type)
-        {
-            case AcademyTrialType.Earnings:
-                return "Earnings Trial";
-            case AcademyTrialType.EssenceDelivery:
-                return "Delivery Trial";
-            case AcademyTrialType.Summoning:
-                return "Summoning Trial";
-            default:
-                return type.ToString();
-        }
-    }
-
-    private static string GetTrialDescription(AcademyTrialType type)
-    {
-        switch (type)
-        {
-            case AcademyTrialType.Earnings:
-                return "Earn the target amount before the timer expires.";
-            case AcademyTrialType.EssenceDelivery:
-                return "Deliver the target amount of Spirit Essence.";
-            case AcademyTrialType.Summoning:
-                return "Summon the target number of spirits.";
-            default:
-                return string.Empty;
-        }
-    }
-
     private static string GetRelicTitle(AcademyRelicType type)
     {
         switch (type)
@@ -249,7 +219,8 @@ public class GameUIController : MonoBehaviour
             return;
         }
 
-        if (displayedUpgradeTier != Game.upgrades.upgrade_tier
+        if (displayedGame != Game
+            || displayedUpgradeTier != Game.upgrades.upgrade_tier
             || displayedSpiritHallCount != Game.spiritHalls.Count
             || displayedCourierCount != Game.couriers.Count
             || displayedEssenceTier != Game.current_essence_tier)
@@ -295,9 +266,6 @@ public class GameUIController : MonoBehaviour
         BuildBody(canvasRoot);
         BuildNavigation(canvasRoot);
         BuildAcademyPage();
-        BuildUpgradePage();
-        BuildSpiritHallPage();
-        BuildCourierPage();
         BuildEssencePage();
         BuildResearchPage();
         BuildTrialPage();
@@ -323,11 +291,11 @@ public class GameUIController : MonoBehaviour
             string.Empty,
             24,
             TextColor,
-            TextAnchor.MiddleLeft,
-            new Vector2(0f, 0.35f),
-            new Vector2(0.28f, 1f),
-            new Vector2(18f, 0f),
-            Vector2.zero);
+            TextAnchor.MiddleRight,
+            new Vector2(0.73f, 0.35f),
+            Vector2.one,
+            Vector2.zero,
+            new Vector2(-18f, 0f));
         awakeningSigilText = CreateAnchoredText(
             header.transform,
             "Awakening Sigils",
@@ -356,11 +324,11 @@ public class GameUIController : MonoBehaviour
             string.Empty,
             20,
             TextColor,
-            TextAnchor.MiddleRight,
-            new Vector2(0.73f, 0.35f),
-            Vector2.one,
-            Vector2.zero,
-            new Vector2(-18f, 0f));
+            TextAnchor.MiddleLeft,
+            new Vector2(0f, 0.35f),
+            new Vector2(0.28f, 1f),
+            new Vector2(18f, 0f),
+            Vector2.zero);
         statusText = CreateAnchoredText(
             header.transform,
             "Status",
@@ -369,9 +337,10 @@ public class GameUIController : MonoBehaviour
             MutedTextColor,
             TextAnchor.MiddleLeft,
             new Vector2(0f, 0f),
-            Vector2.one,
+            new Vector2(0.65f, 0.35f),
             new Vector2(18f, 0f),
             new Vector2(-18f, 0f));
+        BuildTrialHeader(header.transform);
     }
 
     private void BuildBody(Transform parent)
@@ -659,7 +628,10 @@ public class GameUIController : MonoBehaviour
 
     private void BuildUpgradePage()
     {
-        upgradeContent = CreatePage("Upgrades", "Academy Upgrades");
+        if (upgradeContent == null)
+        {
+            upgradeContent = CreatePage("Upgrades", "Academy Upgrades");
+        }
         ClearChildren(upgradeContent);
         upgradeRefreshActions.Clear();
 
@@ -900,7 +872,10 @@ public class GameUIController : MonoBehaviour
 
     private void BuildSpiritHallPage()
     {
-        spiritHallContent = CreatePage("Spirit Halls", "Spirit Halls");
+        if (spiritHallContent == null)
+        {
+            spiritHallContent = CreatePage("Spirit Halls", "Spirit Halls");
+        }
         ClearChildren(spiritHallContent);
         spiritHallRefreshActions.Clear();
 
@@ -978,7 +953,10 @@ public class GameUIController : MonoBehaviour
 
     private void BuildCourierPage()
     {
-        courierContent = CreatePage("Couriers", "Couriers");
+        if (courierContent == null)
+        {
+            courierContent = CreatePage("Couriers", "Couriers");
+        }
         ClearChildren(courierContent);
         courierRefreshActions.Clear();
 
@@ -1112,6 +1090,10 @@ public class GameUIController : MonoBehaviour
                 {
                     statusText.text = "Academy value is below the next essence requirement";
                 }
+                else if (result == EssenceTierUpgradeResult.UpgradeUnavailable)
+                {
+                    statusText.text = "Realm advancement is unavailable during a trial";
+                }
                 else
                 {
                     statusText.text = "Maximum essence tier reached";
@@ -1212,103 +1194,16 @@ public class GameUIController : MonoBehaviour
 
                 SetButtonText(
                     purchaseButton,
-                    level >= AcademyResearch.MaximumLevel
+                    Game.is_trial_academy
+                        ? "Research locked during trial"
+                        : level >= AcademyResearch.MaximumLevel
                         ? "Maximum level"
                         : nextLevel > unlockedLevelCap
                             ? "Unlocks at Realm " + AcademyResearch.GetRealmRequiredForLevel(nextLevel)
                             : "Research  " + cost + " Awakening Sigils");
-                purchaseButton.interactable = level < AcademyResearch.MaximumLevel
+                purchaseButton.interactable = !Game.is_trial_academy && level < AcademyResearch.MaximumLevel
                     && nextLevel <= unlockedLevelCap
                     && Game.awakening_sigil_count >= cost;
-            });
-    }
-
-    private void BuildTrialPage()
-    {
-            trialContent = CreatePage("Trials", "Academy Trials & Milestones");
-            trialSummaryText = CreateTextElement(
-                trialContent,
-                "Trial Status",
-                string.Empty,
-                18,
-                AccentColor,
-                TextAnchor.MiddleLeft,
-                52f);
-
-            foreach (AcademyTrialType type in Enum.GetValues(typeof(AcademyTrialType)))
-            {
-                AddTrialCard(type);
-            }
-
-            Text milestoneText = CreateTextElement(
-                trialContent,
-                "Academy Milestones",
-                string.Empty,
-                17,
-                MutedTextColor,
-                TextAnchor.MiddleLeft,
-                70f);
-            trialRefreshActions.Add(delegate
-            {
-                milestoneText.text = "Milestones earned: " + Game.completed_milestones
-                    + " / " + Game.total_milestones
-                    + "  |  Academy Marks: " + Game.academy_marks
-                    + "\nMilestones: summon 10 / 100 spirits, deliver 1,000 essence, reach essence tier 5, ascend once.";
-                if (Game.trial_state == AcademyTrialState.Active)
-                {
-                    AcademyTrialType activeType = (AcademyTrialType)Game.active_trial_type;
-                    trialSummaryText.text = GetTrialTitle(activeType)
-                        + " in progress: " + FormatNumber(Game.trial_progress)
-                        + " / " + FormatNumber(Game.GetTrialTarget(activeType))
-                        + "  |  " + FormatDuration(Game.trial_seconds_remaining) + " remaining";
-                }
-                else if (Game.trial_state == AcademyTrialState.Completed)
-                {
-                    trialSummaryText.text = "Trial complete! You earned an Academy Mark.";
-                }
-                else if (Game.trial_state == AcademyTrialState.Failed)
-                {
-                    trialSummaryText.text = "Trial time expired. Start another when ready.";
-                }
-                else
-                {
-                    trialSummaryText.text = "Complete a timed solo trial to earn an Academy Mark.";
-                }
-            });
-    }
-
-    private void AddTrialCard(AcademyTrialType type)
-    {
-            string title = GetTrialTitle(type);
-            GameObject card = CreateCard(trialContent, title);
-            Text detail = CreateTextElement(
-                card.transform,
-                title + " Details",
-                string.Empty,
-                16,
-                MutedTextColor,
-                TextAnchor.MiddleLeft,
-                34f);
-            Button startButton = CreateButton(
-                card.transform,
-                title + " Start",
-                "Start Trial",
-                delegate { ShowPurchaseResult(Game.StartTrial(type)); },
-                SecondaryColor,
-                48f);
-
-            trialRefreshActions.Add(delegate
-            {
-                decimal target = Game.GetTrialTarget(type);
-                detail.text = GetTrialDescription(type) + "  |  Goal: " + FormatNumber(target)
-                    + "  |  Time limit: 10 minutes";
-                bool anotherTrialActive = Game.trial_state == AcademyTrialState.Active;
-                SetButtonText(
-                    startButton,
-                    anotherTrialActive && Game.active_trial_type == (int)type
-                        ? "Trial in progress"
-                        : "Start Trial");
-                startButton.interactable = !anotherTrialActive;
             });
     }
 
@@ -1383,8 +1278,9 @@ public class GameUIController : MonoBehaviour
                 detail.text = GetRelicDescription(type)
                     + "  |  Cost: " + Game.GetRelicMarkCost(type) + " Academy Marks, "
                     + Game.GetRelicShardCost(type) + " Resonance Shards";
-                SetButtonText(craftButton, crafted ? "Crafted" : "Craft Relic");
-                craftButton.interactable = !crafted
+                SetButtonText(craftButton, crafted ? "Crafted"
+                    : Game.is_trial_academy ? "Crafting locked during trial" : "Craft Relic");
+                craftButton.interactable = !Game.is_trial_academy && !crafted
                     && Game.academy_marks >= Game.GetRelicMarkCost(type)
                     && Game.resonance_shards >= Game.GetRelicShardCost(type);
             });
@@ -1393,6 +1289,8 @@ public class GameUIController : MonoBehaviour
     private void BuildSettingsPage()
     {
         settingsContent = CreatePage("Settings", "Settings");
+
+        BuildTrialSettings(settingsContent);
 
         GameObject audioCard = CreateCard(settingsContent, "Audio");
         CreateTextElement(
@@ -1511,7 +1409,7 @@ public class GameUIController : MonoBehaviour
             "Load cloud save on this device",
             delegate
             {
-                accountService.LoadCloudSave(Game, OnAccountRequestCompleted);
+                accountService.LoadCloudSave(gameManagerBehaviour.main_game_manager, OnAccountRequestCompleted);
             },
             AccentColor,
             48f);
@@ -1521,7 +1419,7 @@ public class GameUIController : MonoBehaviour
             "Replace cloud save with this device",
             delegate
             {
-                accountService.UploadLocalSave(Game, OnAccountRequestCompleted);
+                accountService.UploadLocalSave(gameManagerBehaviour.main_game_manager, OnAccountRequestCompleted);
             },
             AccentColor,
             48f);
@@ -2098,10 +1996,12 @@ public class GameUIController : MonoBehaviour
         {
             SetButtonText(
                 essenceUpgradeButton,
-                maxEssenceTier
+                Game.is_trial_academy
+                    ? "Realm locked during trial"
+                    : maxEssenceTier
                     ? "Maximum Essence Tier"
                     : "Sell Academy & Upgrade to Essence Tier " + (currentTier + 1));
-            essenceUpgradeButton.interactable = !maxEssenceTier && academyValue >= requirement;
+            essenceUpgradeButton.interactable = !Game.is_trial_academy && !maxEssenceTier && academyValue >= requirement;
         }
 
         if (ascensionRewardText != null)
@@ -2116,10 +2016,13 @@ public class GameUIController : MonoBehaviour
         {
             SetButtonText(
                 ascensionButton,
-                currentTier < GameManager.MinimumEssenceTierForAscension
+                Game.is_trial_academy
+                    ? "Ascension locked during trial"
+                    : currentTier < GameManager.MinimumEssenceTierForAscension
                     ? "Ascension Locked"
                     : "Ascension & Return to Essence Tier 1");
-            ascensionButton.interactable = currentTier >= GameManager.MinimumEssenceTierForAscension;
+            ascensionButton.interactable = !Game.is_trial_academy
+                && currentTier >= GameManager.MinimumEssenceTierForAscension;
         }
     }
 
@@ -2153,6 +2056,7 @@ public class GameUIController : MonoBehaviour
         displayedSpiritHallCount = Game.spiritHalls.Count;
         displayedCourierCount = Game.couriers.Count;
         displayedEssenceTier = Game.current_essence_tier;
+        displayedGame = Game;
     }
 
     private void RunRefreshActions(List<Action> actions)
